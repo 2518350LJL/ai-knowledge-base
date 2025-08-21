@@ -1,0 +1,74 @@
+[
+  {
+    "id": 1,
+    "title": "全职高手",
+    "author": "蝴蝶蓝",
+    "intro": "电竞大神叶修重返巅峰的热血之路。",
+    "cover": "resources/images/fulltime.jpg",
+    "chapters": 1729,
+    "avgScore": 9.5
+  },
+  {
+    "id": 2,
+    "title": "诡秘之主",
+    "author": "爱潜水的乌贼",
+    "intro": "蒸汽朋克与克苏鲁的奇妙冒险。",
+    "cover": "resources/images/lord.jpg",
+    "chapters": 1394,
+    "avgScore": 9.3
+  },
+  {
+    "id": 3,
+    "title": "庆余年",
+    "author": "猫腻",
+    "intro": "现代灵魂穿越古代官场的权谋故事。",
+    "cover": "resources/images/qingyun.jpg",
+    "chapters": 746,
+    "avgScore": 8.9
+  },
+  {
+    "id": 4,
+    "title": "吞噬星空",
+    "author": "我吃西红柿",
+    "intro": "末世废土，少年罗峰踏上宇宙巅峰的热血之路。",
+    "cover": "resources/images/tsxk.jpg",
+    "chapters": 1484,
+    "avgScore": 9.2
+  },
+  {
+    "id": 5,
+    "title": "极道天魔",
+    "author": "滚开",
+    "intro": "黑暗武道，主角以魔证道，拳碎星河。",
+    "cover": "resources/images/jdtm.jpg",
+    "chapters": 1321,
+    "avgScore": 8.8
+  },
+  {
+    "id": 6,
+    "title": "斗破苍穹",
+    "author": "天蚕土豆",
+    "intro": "少年萧炎自废柴崛起，焚诀炼苍穹。",
+    "cover": "resources/images/dpqc.jpg",
+    "chapters": 1646,
+    "avgScore": 9.4
+  },
+  {
+    "id": 7,
+    "title": "蛊真人",
+    "author": "蛊真人",
+    "intro": "魔道巨擘重生，以蛊证道，冷酷无情。",
+    "cover": "resources/images/gzr.jpg",
+    "chapters": 2333,
+    "avgScore": 9.6
+  },
+  {
+    "id": 8,
+    "title": "诡舍",
+    "author": "黑色火种",
+    "intro": "无限流恐怖副本，主角在诡异世界求生。",
+    "cover": "resources/images/gs.jpg",
+    "chapters": 982,
+    "avgScore": 8.7
+  }
+]

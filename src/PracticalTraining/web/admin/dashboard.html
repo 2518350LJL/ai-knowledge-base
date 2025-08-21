@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8"/>
+    <title>管理员后台 - 网文评阅系统</title>
+    <link rel="stylesheet" href="../../css/style.css"/>
+    <style>.stat {
+        margin: 12px 0;
+    }
+
+    .stat h3 {
+        margin: 0;
+    }</style>
+</head>
+<body>
+<script>
+    /* 管理员权限检查 */
+    const user = JSON.parse(localStorage.getItem('currentUser'));
+    if (!user || user.role !== 'admin')
+    {
+        alert('无权访问');
+        location.href = '../index.html';
+    }
+</script>
+
+<div id="app" class="container">
+    <header class="card flex-between">
+        <h1>管理员后台</h1>
+        <div>
+            <a href="users.html" class="btn btn-sm">用户管理</a>
+            <a href="novels.html" class="btn btn-sm">小说管理</a>
+            <button class="btn btn-sm btn-danger" @click="logout">退出</button>
+        </div>
+    </header>
+
+    <div class="card">
+        <h2>系统概览</h2>
+        <div class="stat"><h3>用户数：{{ stats.users }}</h3></div>
+        <div class="stat"><h3>小说数：{{ stats.novels }}</h3></div>
+        <div class="stat"><h3>评论数：{{ stats.reviews }}</h3></div>
+    </div>
+</div>
+
+<script src="../../js/vue.min.js"></script>
+<script>
+    (async function ()
+    {
+        const [users, novels, reviews] = await Promise.all([
+            fetch('../../data/user.json').then(r => r.json()),
+            fetch('../../data/novels.json').then(r => r.json()),
+            fetch('../../data/reviews.json').then(r => r.json())
+        ]);
+
+        new Vue({
+            el: '#app',
+            data: {
+                stats: { users: users.length, novels: novels.length, reviews: reviews.length }
+            },
+            methods: {
+                logout ()
+                {
+                    localStorage.removeItem('currentUser');
+                    location.href = '../login.html';
+                }
+            }
+        });
+    })();
+</script>
+</body>
+</html>

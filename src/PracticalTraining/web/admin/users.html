@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8"/>
+    <title>用户管理 - 网文评阅系统</title>
+    <link rel="stylesheet" href="../../css/style.css"/>
+    <style>
+        .form-inline {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 16px;
+        }
+
+        .form-inline input {
+            flex: 1;
+        }
+
+        table {
+            width: 100%;
+        }
+
+        th, td {
+            padding: 8px;
+            text-align: left;
+        }
+
+        th {
+            background: var(--bg);
+        }
+    </style>
+</head>
+<body>
+<script>
+    const user = JSON.parse(localStorage.getItem('currentUser'));
+    if (!user || user.role !== 'admin')
+    {
+        alert('无权访问');
+        location.href = '../index.html';
+    }
+</script>
+
+<div id="app" class="container">
+    <header class="card flex-between">
+        <h1>用户管理</h1>
+        <div>
+            <a href="dashboard.html" class="btn btn-sm">返回后台</a>
+            <button class="btn btn-sm btn-danger" @click="logout">退出</button>
+        </div>
+    </header>
+
+    <!-- 新增/编辑 -->
+    <div class="card form-inline">
+        <input placeholder="用户名" v-model="form.username"/>
+        <input placeholder="密码" v-model="form.password" type="password"/>
+        <input placeholder="手机号" v-model="form.phone"/>
+        <button class="btn btn-success" @click="saveUser">{{ editId ? '保存' : '新增' }}</button>
+        <button v-if="editId" class="btn" @click="cancel">取消</button>
+    </div>
+
+    <!-- 用户列表 -->
+    <div class="card">
+        <table>
+            <thead>
+            <tr>
+                <th>ID</th>
+                <th>用户名</th>
+                <th>电话</th>
+                <th>角色</th>
+                <th>操作</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr v-for="u in users" :key="u.id">
+                <td>{{ u.id }}</td>
+                <td>{{ u.username }}</td>
+                <td>{{ u.phone }}</td>
+                <td>{{ u.role }}</td>
+                <td>
+                    <button class="btn btn-sm" @click="edit(u)">编辑</button>
+                    <button class="btn btn-sm btn-danger" @click="del(u.id)">删除</button>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<script src="../../js/vue.min.js"></script>
+<script>
+    (async function ()
+    {
+        /* 通用方法 */
+        const lsKey = 'users';
+
+        async function loadUsers ()
+        {
+            return JSON.parse(localStorage.getItem(lsKey)) || [];
+        }
+
+        function saveUsers (list)
+        {
+            localStorage.setItem(lsKey, JSON.stringify(list));
+        }
+
+        /* 初始化：把默认数据写进去（仅首次） */
+        const defaultUsers = [
+            { id: 1, role: 'admin', username: 'admin', password: '123456', phone: '13800000000' },
+            { id: 2, role: 'user', username: 'alice', password: '123456', phone: '13900000001' },
+            { id: 3, role: 'user', username: 'bob', password: '123456', phone: '13900000002' }
+        ];
+        if (!localStorage.getItem(lsKey))
+        {
+            saveUsers(defaultUsers);
+        }
+
+        /* 挂载 Vue */
+        new Vue({
+            el: '#app',
+            data: {
+                users: [],
+                form: { username: '', password: '', phone: '' },
+                editId: null
+            },
+            async created ()
+            {
+                this.users = await loadUsers();
+            },
+            methods: {
+                logout ()
+                {
+                    localStorage.removeItem('currentUser');
+                    location.href = '../login.html';
+                },
+                edit (user)
+                {
+                    this.editId = user.id;
+                    this.form = { ...user };
+                },
+                cancel ()
+                {
+                    this.editId = null;
+                    this.form = { username: '', password: '', phone: '' };
+                },
+                async saveUser ()
+                {
+                    if (!this.form.username || !this.form.password || !this.form.phone)
+                    {
+                        return alert('请完整填写');
+                    }
+                    const list = await loadUsers();
+                    if (this.editId)
+                    { // 编辑
+                        const idx = list.findIndex(u => u.id === this.editId);
+                        list[idx] = { ...list[idx], ...this.form };
+                    }
+                    else
+                    { // 新增
+                        list.unshift({ id: Date.now(), role: 'user', ...this.form });
+                    }
+                    saveUsers(list);
+                    this.users = list;
+                    this.cancel();
+                },
+                async del (id)
+                {
+                    if (!confirm('确定删除？'))
+                    {
+                        return;
+                    }
+                    const list = await loadUsers();
+                    const filtered = list.filter(u => u.id !== id);
+                    saveUsers(filtered);
+                    this.users = filtered;
+                }
+            }
+        });
+    })();
+</script>
+</body>
+</html>

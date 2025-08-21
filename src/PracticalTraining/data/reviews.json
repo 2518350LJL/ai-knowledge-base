@@ -1,0 +1,23 @@
+[
+  {
+    "id": 1,
+    "userId": 2,
+    "novelId": 1,
+    "score": 10,
+    "comment": "电竞文天花板！叶神永远的神！"
+  },
+  {
+    "id": 2,
+    "userId": 3,
+    "novelId": 2,
+    "score": 9,
+    "comment": "世界观宏大，伏笔超多，熬夜看完。"
+  },
+  {
+    "id": 3,
+    "userId": 2,
+    "novelId": 3,
+    "score": 8,
+    "comment": "范闲太有魅力，节奏略慢但值得。"
+  }
+]

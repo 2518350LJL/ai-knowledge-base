@@ -1,0 +1,23 @@
+[
+  {
+    "id": 1,
+    "role": "admin",
+    "username": "admin",
+    "password": "123456",
+    "phone": "13800000000"
+  },
+  {
+    "id": 2,
+    "role": "user",
+    "username": "alice",
+    "password": "123456",
+    "phone": "13900000001"
+  },
+  {
+    "id": 3,
+    "role": "user",
+    "username": "bob",
+    "password": "123456",
+    "phone": "13900000002"
+  }
+]

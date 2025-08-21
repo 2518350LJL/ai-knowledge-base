@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8"/>
+    <title>登录 - 网文评阅系统</title>
+    <link rel="stylesheet" href="../css/style.css"/>
+</head>
+<body>
+<div id="app" class="container flex-center" style="height:100vh;">
+    <div class="card" style="width:360px;">
+        <h2 class="text-center">网文评阅系统</h2>
+        <form @submit.prevent="handleLogin">
+            <div class="form-item">
+                <label>用户名</label>
+                <input type="text" v-model.trim="form.username" required/>
+            </div>
+            <div class="form-item">
+                <label>密码</label>
+                <input type="password" v-model.trim="form.password" required/>
+            </div>
+            <button type="submit" class="btn btn-primary" style="width:100%">登录</button>
+        </form>
+        <p class="text-center" style="margin-top:12px;">
+            没有账号？<a href="register.html">立即注册</a>
+        </p>
+    </div>
+</div>
+
+<script src="../js/vue.min.js"></script>
+<script type="module">
+    import { login } from '../js/auth.js';
+
+    new Vue({
+        el: '#app',
+        data: { form: { username: '', password: '' } },
+        methods: {
+            async handleLogin ()
+            {
+                try
+                {
+                    const user = await login(this.form.username, this.form.password);
+                    // 角色跳转
+                    location.href = user.role === 'admin'
+                            ? 'admin/dashboard.html'
+                            : 'index.html';
+                }
+                catch (msg)
+                {
+                    alert(msg);
+                }
+            }
+        }
+    });
+</script>
+</body>
+</html>

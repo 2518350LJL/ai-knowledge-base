@@ -1,0 +1,37 @@
+阶段一：项目初始化与基础结构搭建✅
+1. 目录结构已就绪✅
+2. 在 web 目录下创建基础 HTML 模板：index.html、login.html、register.html✅
+3. 下载 Vue 2.6.14 到本地：保存为 js/vue.min.js✅
+4. 创建全局样式文件：css/style.css，定义基础样式、按钮、表单、卡片等✅
+
+阶段二：假数据准备与模块划分✅
+5. 填充 data 目录下的 JSON 假数据：✅
+   user.json：用户信息（含管理员和普通用户）✅
+   novels.json：网文信息（标题、作者、简介、评分、章节等）✅
+   collections.json：用户收藏记录（用户ID与小说ID关联）✅
+   reviews.json：用户评分与评价（用户ID、小说ID、评分、评论内容）✅
+6. 在 resources/links.json 中存放本地图片、图标路径等资源引用✅
+
+阶段三：公共模块✅
+7. js/utils.js：封装通用工具函数（localStorage 操作、模拟延迟请求、表单验证）✅
+8. js/api.js：模拟 API 请求（使用 setTimeout 读取本地 JSON 数据）✅
+9. js/auth.js：登录/注册逻辑（区分管理员与用户角色，使用 localStorage 模拟登录状态）✅
+10. js/dataManager.js：封装数据获取与更新逻辑（获取用户、小说、收藏、评论）✅
+
+阶段四：页面开发（用户端）✅
+11. login.html：用户/管理员登录页✅
+12. register.html：用户注册页✅
+13. index.html：系统首页（展示小说列表，支持搜索与分类筛选）✅
+14. web/user/profile.html：用户个人信息页（展示用户名、电话、收藏的小说、评价的小说）✅
+15. web/user/novels.html：小说详情页（展示小说信息、评分、评论，支持收藏与评价）✅
+16. web/user/collections.html：用户收藏的小说列表页✅
+
+阶段五：页面开发（管理员端）✅
+17. web/admin/dashboard.html：管理员后台首页（系统概览）✅
+18. web/admin/users.html：用户管理页（查看、添加、编辑、删除用户）✅
+19. web/admin/novels.html：小说管理页（查看、添加、编辑、删除小说）✅
+
+阶段六：联调与优化✅
+20. 联调所有页面，确保数据流动与交互逻辑正确✅
+21. 优化样式与响应式布局（适配手机端）✅
+22. 测试所有功能路径（注册、登录、收藏、评分、管理员操作）✅
