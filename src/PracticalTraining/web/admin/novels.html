@@ -113,7 +113,28 @@
 
         async function loadNovels ()
         {
-            return JSON.parse(localStorage.getItem(lsKey)) || [];
+            try
+            {
+                const response = await fetch('../../data/novels.json');
+                const allNovels = await response.json();
+
+                // 检查localStorage中是否已有数据
+                const storedNovels = JSON.parse(localStorage.getItem('novels') || '[]');
+
+                // 如果localStorage中的数据比JSON文件少，则更新
+                if (storedNovels.length < allNovels.length)
+                {
+                    localStorage.setItem('novels', JSON.stringify(allNovels));
+                    return allNovels;
+                }
+
+                return storedNovels;
+            }
+            catch (error)
+            {
+                console.error('加载小说数据失败:', error);
+                return JSON.parse(localStorage.getItem('novels') || '[]');
+            }
         }
 
         function saveNovels (list)
@@ -122,35 +143,7 @@
         }
 
         /* 初始化默认小说（仅首次） */
-        const defaultNovels = [
-            {
-                id: 1,
-                title: '全职高手',
-                author: '蝴蝶蓝',
-                intro: '电竞大神叶修重返巅峰的热血之路。',
-                cover: 'resources/images/fulltime.jpg',
-                chapters: 1729,
-                avgScore: 9.5
-            },
-            {
-                id: 2,
-                title: '诡秘之主',
-                author: '爱潜水的乌贼',
-                intro: '蒸汽朋克与克苏鲁的奇妙冒险。',
-                cover: 'resources/images/lord.jpg',
-                chapters: 1394,
-                avgScore: 9.3
-            },
-            {
-                id: 3,
-                title: '庆余年',
-                author: '猫腻',
-                intro: '现代灵魂穿越古代官场的权谋故事。',
-                cover: 'resources/images/qingyun.jpg',
-                chapters: 746,
-                avgScore: 8.9
-            }
-        ];
+        const defaultNovels = [];
         if (!localStorage.getItem(lsKey))
         {
             saveNovels(defaultNovels);

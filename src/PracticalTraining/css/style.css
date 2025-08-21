@@ -1,18 +1,19 @@
 /* =============== 基础变量 =============== */
 :root {
-    --primary: #409EFF;
-    --success: #67C23A;
-    --warning: #E6A23C;
-    --danger: #F56C6C;
-    --info: #909399;
-
-    --bg: #f5f7fa;
-    --card: #ffffff;
-    --text: #303133;
-    --text-light: #606266;
-    --border: #dcdfe6;
-    --radius: 4px;
-    --font: "Helvetica Neue", Helvetica, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Arial, sans-serif;
+    --primary: #3B82F6;
+    --primary-light: #93C5FD;
+    --primary-dark: #1D4ED8;
+    --success: #10B981;
+    --warning: #F59E0B;
+    --danger: #EF4444;
+    --info: #6B7280;
+    --bg: #F9FAFB;
+    --card: #FFFFFF;
+    --text: #111827;
+    --text-light: #6B7280;
+    --border: #E5E7EB;
+    --radius: 8px;
+    --font: "Inter", "Helvetica Neue", Helvetica, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", Arial, sans-serif;
 }
 
 /* =============== 全局重置 =============== */
@@ -20,6 +21,35 @@
     margin: 0;
     padding: 0;
     box-sizing: border-box;
+}
+
+/* 平滑滚动 */
+html {
+    scroll-behavior: smooth;
+}
+
+/* 加载动画 */
+@keyframes pulse {
+    0%, 100% {
+        opacity: 1;
+    }
+    50% {
+        opacity: 0.5;
+    }
+}
+
+.loading {
+    animation: pulse 1.5s cubic-bezier(0.4, 0, 0.6, 1) infinite;
+}
+
+/* 过渡动画 */
+.fade-enter {
+    opacity: 0;
+}
+
+.fade-enter-active {
+    opacity: 1;
+    transition: opacity 300ms;
 }
 
 body {
@@ -91,11 +121,16 @@ button {
 
 /* =============== 按钮 =============== */
 .btn {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
     padding: 8px 16px;
     border-radius: var(--radius);
     font-size: 14px;
-    transition: .2s;
+    font-weight: 500;
+    transition: all 0.2s ease;
+    cursor: pointer;
+    border: none;
 }
 
 .btn-primary {
@@ -104,7 +139,8 @@ button {
 }
 
 .btn-primary:hover {
-    opacity: .9;
+    background: var(--primary-dark);
+    transform: translateY(-1px);
 }
 
 .btn-success {
@@ -112,9 +148,19 @@ button {
     color: #fff;
 }
 
+.btn-success:hover {
+    background: #059669;
+    transform: translateY(-1px);
+}
+
 .btn-danger {
     background: var(--danger);
     color: #fff;
+}
+
+.btn-danger:hover {
+    background: #DC2626;
+    transform: translateY(-1px);
 }
 
 .btn-sm {
@@ -137,30 +183,38 @@ button {
 .form-item textarea,
 .form-item select {
     width: 100%;
-    padding: 8px 12px;
+    padding: 10px 14px;
     border: 1px solid var(--border);
     border-radius: var(--radius);
+    transition: all 0.2s ease;
 }
 
 .form-item input:focus,
 .form-item textarea:focus,
 .form-item select:focus {
     border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.2);
+    outline: none;
+}
+
+.form-item textarea {
+    resize: vertical;
+    min-height: 100px;
 }
 
 /* =============== 卡片 =============== */
 .card {
     background: var(--card);
     border-radius: var(--radius);
-    box-shadow: 0 2px 8px rgba(0, 0, 0, .05);
-    padding: 16px;
-    margin-bottom: 16px;
+    box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+    padding: 20px;
+    margin-bottom: 20px;
+    transition: all 0.3s ease;
 }
 
-.card-title {
-    font-size: 16px;
-    margin-bottom: 12px;
-    font-weight: 600;
+.card:hover {
+    box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+    transform: translateY(-2px);
 }
 
 /* =============== 表格 =============== */
@@ -183,10 +237,27 @@ button {
 /* =============== 响应式 =============== */
 @media (max-width: 768px) {
     .container {
-        padding: 0 10px;
+        padding: 0 15px;
     }
 
     .flex {
         flex-direction: column;
+    }
+
+    .detail {
+        flex-direction: column;
+        gap: 16px;
+    }
+
+    .cover {
+        width: 100%;
+        max-width: 280px;
+        height: auto;
+        margin: 0 auto;
+    }
+
+    .novel-grid {
+        grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+        gap: 12px;
     }
 }

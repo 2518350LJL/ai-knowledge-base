@@ -11,19 +11,30 @@
 
         .novel-grid {
             display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-            gap: 16px;
+            grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+            gap: 20px;
+        }
+
+        .novel-card {
+            overflow: hidden;
         }
 
         .novel-card img {
             width: 100%;
-            height: 260px;
+            height: 280px;
             object-fit: cover;
-            border-radius: 4px;
+            border-radius: var(--radius) var(--radius) 0 0;
+            transition: transform 0.3s ease;
+        }
+
+        .novel-card:hover img {
+            transform: scale(1.03);
         }
 
         .novel-card h4 {
-            margin: 8px 0 4px;
+            margin: 12px 0 6px;
+            font-size: 16px;
+            font-weight: 600;
         }
 
         .novel-card p {
@@ -34,6 +45,14 @@
         .novel-card .score {
             color: var(--warning);
             font-weight: bold;
+            font-size: 14px;
+            display: inline-flex;
+            align-items: center;
+        }
+
+        .novel-card .score::before {
+            content: "★";
+            margin-right: 4px;
         }
 
         .filter-group {

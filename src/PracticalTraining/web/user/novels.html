@@ -4,18 +4,30 @@
     <meta charset="UTF-8"/>
     <title>小说详情 - 网文评阅系统</title>
     <link rel="stylesheet" href="../../css/style.css"/>
-    <script src="../../js/vue.min.js"></script>
     <style>
         .detail {
             display: flex;
-            gap: 16px;
+            gap: 24px;
+            align-items: flex-start;
         }
 
         .cover {
-            width: 200px;
-            height: 300px;
+            width: 220px;
+            height: 330px;
             object-fit: cover;
-            border-radius: 4px;
+            border-radius: var(--radius);
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1);
+        }
+
+        .detail h2 {
+            font-size: 24px;
+            margin-bottom: 12px;
+            font-weight: 700;
+        }
+
+        .detail p {
+            margin-bottom: 8px;
+            line-height: 1.7;
         }
 
         .actions {
@@ -23,7 +35,22 @@
         }
 
         .review-item {
-            margin-bottom: 12px;
+            margin-bottom: 16px;
+            padding: 16px;
+            border-left: 3px solid var(--primary);
+        }
+
+        .review-item .score {
+            color: var(--warning);
+            font-weight: bold;
+            margin-left: 8px;
+            display: inline-flex;
+            align-items: center;
+        }
+
+        .review-item .score::before {
+            content: "★";
+            margin-right: 4px;
         }
     </style>
 </head>
@@ -124,8 +151,11 @@
         /* 4. 组装数据（按页面需要裁剪） */
         const vmData = {
             user: userInfo,
-            logout,   // ✔ 把函数挂到实例上
-            /* 下面按需添加 */
+            logout,
+            newReview: {
+                score: 10,
+                comment: ''
+            }
         };
 
         /* ‑- 如果是 collections.html 再加 collections -- */
@@ -178,25 +208,25 @@
             vmData.novel = novel;
             vmData.reviews = reviews;
             vmData.isCollected = isCollected;
-            vmData.newReview = { score: 10, comment: '' };
             vmData.toggleFavorite = () => alert(isCollected ? '已取消收藏（本地演示）' : '已收藏（本地演示）');
             vmData.submitReview = function ()
             {
-                if (!this.newReview.comment.trim())
+                if (!this.newReview || !this.newReview.comment || this.newReview.comment.trim() === '')
                 {
+                    alert('请输入评论内容');
                     return;
                 }
-                reviews.unshift({
+                this.reviews.unshift({
                     id: Date.now(),
                     novelId,
-                    userId: userInfo.id,
-                    username: userInfo.username,
+                    userId: this.user.id,
+                    username: this.user.username,
                     score: this.newReview.score,
                     comment: this.newReview.comment
                 });
                 this.newReview = { score: 10, comment: '' };
                 alert('评价已提交（本地演示）');
-            };
+            }.bind(vmData);
             vmData.backUrl = params.get('from') === 'profile' ? 'profile.html' : '../index.html';
         }
 
