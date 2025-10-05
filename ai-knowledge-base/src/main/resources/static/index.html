@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI知识库系统</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/css/bootstrap.min.css" rel="stylesheet">
+    <style>
+        body {
+            background-color: #f8f9fa;
+        }
+        .chat-container {
+            height: 70vh;
+            overflow-y: auto;
+            padding: 20px;
+            background-color: white;
+            border-radius: 10px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+        }
+        .message {
+            margin-bottom: 15px;
+            padding: 10px;
+            border-radius: 5px;
+        }
+        .user-message {
+            background-color: #e3f2fd;
+            text-align: right;
+        }
+        .ai-message {
+            background-color: #f1f8e9;
+        }
+        .document-list {
+            height: 70vh;
+            overflow-y: auto;
+            background-color: white;
+            border-radius: 10px;
+            box-shadow: 0 0 10px rgba(0, 0, 0, 0.1);
+            padding: 20px;
+        }
+        .document-item {
+            margin-bottom: 15px;
+            padding: 10px;
+            border: 1px solid #e0e0e0;
+            border-radius: 5px;
+        }
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 10px;
+        }
+        .from-cache {
+            font-size: 0.8em;
+            color: #757575;
+            font-style: italic;
+        }
+    </style>
+</head>
+<body>
+    <div class="container mt-5">
+        <h1 class="text-center mb-4">AI知识库系统</h1>
+        
+        <div class="row">
+            <!-- 聊天区域 -->
+            <div class="col-md-8">
+                <div class="card">
+                    <div class="card-header">
+                        <h5>AI助手</h5>
+                    </div>
+                    <div class="card-body">
+                        <div id="chatContainer" class="chat-container">
+                            <div class="message ai-message">
+                                您好！我是AI助手，有什么可以帮助您的吗？
+                            </div>
+                        </div>
+                        <div id="loading" class="loading">
+                            <div class="spinner-border text-primary" role="status">
+                                <span class="visually-hidden">加载中...</span>
+                            </div>
+                            <p>AI正在思考中...</p>
+                        </div>
+                        <div class="input-group mt-3">
+                            <input type="text" id="questionInput" class="form-control" placeholder="请输入您的问题...">
+                            <button id="sendButton" class="btn btn-primary">发送</button>
+                            <button id="clearCacheButton" class="btn btn-secondary">清除缓存</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 文档列表区域 -->
+            <div class="col-md-4">
+                <div class="card">
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <h5>知识库文档</h5>
+                        <button id="addDocumentButton" class="btn btn-sm btn-success">添加文档</button>
+                    </div>
+                    <div class="card-body">
+                        <div id="documentList" class="document-list">
+                            <!-- 文档列表将在这里动态加载 -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 添加/编辑文档模态框 -->
+    <div class="modal fade" id="documentModal" tabindex="-1" aria-labelledby="documentModalLabel" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="documentModalLabel">添加文档</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <form id="documentForm">
+                        <input type="hidden" id="documentId">
+                        <div class="mb-3">
+                            <label for="documentTitle" class="form-label">标题</label>
+                            <input type="text" class="form-control" id="documentTitle" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="documentContent" class="form-label">内容</label>
+                            <textarea class="form-control" id="documentContent" rows="10" required></textarea>
+                        </div>
+                    </form>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                    <button type="button" class="btn btn-primary" id="saveDocumentButton">保存</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0-alpha1/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        // 生成会话ID
+        const sessionId = 'session_' + Math.random().toString(36).substr(2, 9);
+        
+        // DOM元素
+        const chatContainer = document.getElementById('chatContainer');
+        const questionInput = document.getElementById('questionInput');
+        const sendButton = document.getElementById('sendButton');
+        const clearCacheButton = document.getElementById('clearCacheButton');
+        const loading = document.getElementById('loading');
+        const documentList = document.getElementById('documentList');
+        const addDocumentButton = document.getElementById('addDocumentButton');
+        const documentModal = new bootstrap.Modal(document.getElementById('documentModal'));
+        const documentForm = document.getElementById('documentForm');
+        const documentId = document.getElementById('documentId');
+        const documentTitle = document.getElementById('documentTitle');
+        const documentContent = document.getElementById('documentContent');
+        const saveDocumentButton = document.getElementById('saveDocumentButton');
+        const documentModalLabel = document.getElementById('documentModalLabel');
+        
+        // 发送问题
+        sendButton.addEventListener('click', sendQuestion);
+        questionInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                sendQuestion();
+            }
+        });
+        
+        function sendQuestion() {
+            const question = questionInput.value.trim();
+            if (!question) return;
+            
+            // 显示用户消息
+            addMessage(question, 'user');
+            questionInput.value = '';
+            
+            // 显示加载状态
+            loading.style.display = 'block';
+            
+            // 发送请求到后端
+            fetch('/api/ai/ask', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    question: question,
+                    sessionId: sessionId
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                loading.style.display = 'none';
+                let message = data.answer;
+                
+                // 如果答案来自缓存，添加提示
+                if (data.fromCache) {
+                    message += '<div class="from-cache">(来自缓存)</div>';
+                }
+                
+                addMessage(message, 'ai');
+            })
+            .catch(error => {
+                loading.style.display = 'none';
+                console.error('Error:', error);
+                addMessage('抱歉，发生了错误，请稍后再试。', 'ai');
+            });
+        }
+        
+        // 添加消息到聊天区域
+        function addMessage(message, sender) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${sender}-message`;
+            messageDiv.innerHTML = message;
+            chatContainer.appendChild(messageDiv);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
+        
+        // 清除缓存
+        clearCacheButton.addEventListener('click', function() {
+            fetch('/api/ai/clear-cache', {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify({
+                    sessionId: sessionId
+                })
+            })
+            .then(response => response.json())
+            .then(data => {
+                // 清空聊天区域
+                chatContainer.innerHTML = '';
+                
+                // 添加初始欢迎消息
+                addMessage('您好！我是AI助手，有什么可以帮助您的吗？', 'ai');
+                
+                alert(data.message + '，聊天记录已重置');
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('清除缓存失败');
+            });
+        });
+        
+        // 加载文档列表
+        function loadDocuments() {
+            fetch('/api/documents')
+                .then(response => response.json())
+                .then(data => {
+                    documentList.innerHTML = '';
+                    
+                    if (data.content && data.content.length > 0) {
+                        data.content.forEach(doc => {
+                            const docItem = document.createElement('div');
+                            docItem.className = 'document-item';
+                            docItem.innerHTML = `
+                                <h6>${doc.title}</h6>
+                                <p>${doc.content.substring(0, 100)}${doc.content.length > 100 ? '...' : ''}</p>
+                                <div>
+                                    <button class="btn btn-sm btn-outline-primary edit-btn" data-id="${doc.id}">编辑</button>
+                                    <button class="btn btn-sm btn-outline-danger delete-btn" data-id="${doc.id}">删除</button>
+                                </div>
+                            `;
+                            documentList.appendChild(docItem);
+                        });
+                        
+                        // 添加编辑和删除按钮事件
+                        document.querySelectorAll('.edit-btn').forEach(btn => {
+                            btn.addEventListener('click', function() {
+                                const docId = this.getAttribute('data-id');
+                                editDocument(docId);
+                            });
+                        });
+                        
+                        document.querySelectorAll('.delete-btn').forEach(btn => {
+                            btn.addEventListener('click', function() {
+                                const docId = this.getAttribute('data-id');
+                                deleteDocument(docId);
+                            });
+                        });
+                    } else {
+                        documentList.innerHTML = '<p>暂无文档，请添加文档到知识库。</p>';
+                    }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    documentList.innerHTML = '<p>加载文档列表失败</p>';
+                });
+        }
+        
+        // 添加文档按钮事件
+        addDocumentButton.addEventListener('click', function() {
+            documentId.value = '';
+            documentTitle.value = '';
+            documentContent.value = '';
+            documentModalLabel.textContent = '添加文档';
+            documentModal.show();
+        });
+        
+        // 保存文档
+        saveDocumentButton.addEventListener('click', function() {
+            const docData = {
+                title: documentTitle.value,
+                content: documentContent.value
+            };
+            
+            const docId = documentId.value;
+            const url = docId ? `/api/documents/${docId}` : '/api/documents';
+            const method = docId ? 'PUT' : 'POST';
+            
+            fetch(url, {
+                method: method,
+                headers: {
+                    'Content-Type': 'application/json',
+                },
+                body: JSON.stringify(docData)
+            })
+            .then(response => {
+                if (response.ok) {
+                    documentModal.hide();
+                    loadDocuments();
+                } else {
+                    alert('保存文档失败');
+                }
+            })
+            .catch(error => {
+                console.error('Error:', error);
+                alert('保存文档失败');
+            });
+        });
+        
+        // 编辑文档
+        function editDocument(docId) {
+            fetch(`/api/documents/${docId}`)
+                .then(response => response.json())
+                .then(doc => {
+                    documentId.value = doc.id;
+                    documentTitle.value = doc.title;
+                    documentContent.value = doc.content;
+                    documentModalLabel.textContent = '编辑文档';
+                    documentModal.show();
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    alert('加载文档失败');
+                });
+        }
+        
+        // 删除文档
+        function deleteDocument(docId) {
+            if (confirm('确定要删除这个文档吗？')) {
+                fetch(`/api/documents/${docId}`, {
+                    method: 'DELETE'
+                })
+                .then(response => {
+                    if (response.ok) {
+                        loadDocuments();
+                    } else {
+                        alert('删除文档失败');
+                    }
+                })
+                .catch(error => {
+                    console.error('Error:', error);
+                    alert('删除文档失败');
+                });
+            }
+        }
+        
+        // 初始化加载文档列表
+        loadDocuments();
+    </script>
+</body>
+</html>

@@ -8,7 +8,7 @@ services:
       MYSQL_ROOT_PASSWORD: root
       MYSQL_DATABASE: kb
     ports:
-      - "3306:3306"
+      - "3307:3306"
     volumes:
       - mysql-data:/var/lib/mysql
 
@@ -33,18 +33,18 @@ services:
     volumes:
       - es-data:/usr/share/elasticsearch/data
 
-  doris:
-    image: m.daocloud.io/docker.io/apache/doris:2.0.3-fe   # 2.1.5-fe 不存在，用 2.0.3
-    container_name: kb-doris
-    restart: always
-    ports:
-      - "8030:8030"
-      - "9030:9030"
-    volumes:
-      - doris-data:/opt/apache-doris/doris-meta
+  # doris:
+  #   image: m.daocloud.io/docker.io/apache/doris:2.0.3-fe   # 2.1.5-fe 不存在，用 2.0.3
+  #   container_name: kb-doris
+  #   restart: always
+  #   ports:
+  #     - "8030:8030"
+  #     - "9030:9030"
+  #   volumes:
+  #     - doris-data:/opt/apache-doris/doris-meta
 
 volumes:
   mysql-data:
   redis-data:
   es-data:
-  doris-data:
+  # doris-data:

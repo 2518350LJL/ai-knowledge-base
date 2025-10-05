@@ -1,0 +1,295 @@
+<template>
+  <div class="chat-container">
+    <div class="chat-messages" ref="messagesContainer">
+      <div
+        v-for="(message, index) in messages"
+        :key="index"
+        :class="['message', message.type]"
+      >
+        <div class="message-avatar">
+          <n-icon size="24" :color="message.type === 'user' ? '#2080f0' : '#18a058'">
+            <person-outline v-if="message.type === 'user'" />
+            <chatbubbles-outline v-else />
+          </n-icon>
+        </div>
+        <div class="message-content">
+          <div class="message-text">
+            {{ message.content }}
+            <n-spin v-if="loading && message.type === 'assistant' && index === messages.length - 1" size="small" style="display: inline-block; margin-left: 8px;" />
+          </div>
+          <div class="message-time">{{ formatTime(message.timestamp) }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="chat-input">
+      <n-select
+        v-model:value="selectedModel"
+        :options="modelOptions"
+        placeholder="选择AI模型"
+        style="width: 150px"
+      />
+      <n-input
+        v-model:value="inputMessage"
+        placeholder="请输入您的问题..."
+        @keyup.enter="sendMessage"
+        :disabled="loading"
+      />
+      <n-button
+        type="primary"
+        @click="sendMessage"
+        :disabled="loading || !inputMessage.trim()"
+        :loading="loading"
+      >
+        发送
+      </n-button>
+      <n-button @click="clearCache" :disabled="loading">
+        <template #icon>
+          <n-icon><trash-outline /></n-icon>
+        </template>
+        清除缓存
+      </n-button>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { ref, onMounted, nextTick } from 'vue';
+import { NInput, NButton, NIcon, NSpin, NSelect, useMessage } from 'naive-ui';
+import { PersonOutline, ChatbubblesOutline, TrashOutline } from '@vicons/ionicons5';
+import { aiApi } from '@/services/api';
+
+const message = useMessage();
+
+interface ChatMessage {
+  content: string;
+  type: 'user' | 'assistant';
+  timestamp: Date;
+}
+
+interface ModelOption {
+  label: string;
+  value: string;
+}
+
+const messages = ref<ChatMessage[]>([]);
+const inputMessage = ref('');
+const loading = ref(false);
+const messagesContainer = ref<HTMLElement>();
+const selectedModel = ref('deepseek');
+const modelOptions = ref<ModelOption[]>([]);
+
+// 获取可用模型列表
+const fetchAvailableModels = async () => {
+  try {
+    const response = await aiApi.getAvailableModels();
+    // 确保response.models是一个数组
+    const models = response.models || [];
+    modelOptions.value = models.map(model => ({
+      label: model,
+      value: model
+    }));
+    // 设置默认选中的模型
+    if (modelOptions.value.length > 0) {
+      selectedModel.value = response.default || modelOptions.value[0].value;
+    }
+  } catch (error) {
+    console.error('获取模型列表失败:', error);
+    message.error('获取模型列表失败');
+  }
+};
+
+// 发送消息
+const sendMessage = async () => {
+  if (!inputMessage.value.trim() || loading.value) return;
+
+  // 添加用户消息
+  const userMessage: ChatMessage = {
+    content: inputMessage.value,
+    type: 'user',
+    timestamp: new Date()
+  };
+  messages.value.push(userMessage);
+  
+  const question = inputMessage.value;
+  inputMessage.value = '';
+  loading.value = true;
+  
+  // 添加空的助手消息，用于流式显示
+  const assistantMessage: ChatMessage = {
+    content: '',
+    type: 'assistant',
+    timestamp: new Date()
+  };
+  messages.value.push(assistantMessage);
+  
+  // 滚动到底部
+  await nextTick();
+  scrollToBottom();
+  
+  try {
+    // 使用流式API获取回答
+      await aiApi.askQuestionStream(
+        question,
+        // 处理流式消息
+        (message: string) => {
+          // 更新最后一条助手消息
+          const lastMessage = messages.value[messages.value.length - 1];
+          if (lastMessage && lastMessage.type === 'assistant') {
+            // 确保消息不为空且不是纯空白字符
+            if (message && message.trim()) {
+              lastMessage.content += message;
+              
+              // 强制触发Vue的响应式更新
+              messages.value = [...messages.value];
+              
+              // 滚动到底部以显示新内容
+              nextTick(() => {
+                scrollToBottom();
+              });
+            }
+          }
+        },
+        // 处理完成事件
+        (fromCache: boolean) => {
+          loading.value = false;
+          if (fromCache) {
+            message.info('回答来自缓存');
+          }
+        },
+        // 传递选中的模型
+        selectedModel.value
+      );
+  } catch (error) {
+    message.error('发送消息失败，请重试');
+    // 移除空的助手消息
+    messages.value.pop();
+    loading.value = false;
+  }
+};
+
+// 清除缓存
+const clearCache = async () => {
+  try {
+    await aiApi.clearCache();
+    
+    // 重置聊天记录到初始状态
+    messages.value = [
+      {
+        content: '你好！我是AI助手，有什么可以帮助你的吗？',
+        type: 'assistant',
+        timestamp: new Date()
+      }
+    ];
+    
+    message.success('缓存已清除，聊天记录已重置');
+  } catch (error) {
+    message.error('清除缓存失败');
+    console.error('清除缓存错误:', error);
+  }
+};
+
+// 格式化时间
+const formatTime = (date: Date) => {
+  return date.toLocaleTimeString('zh-CN', { 
+    hour: '2-digit', 
+    minute: '2-digit' 
+  });
+};
+
+// 滚动到底部
+const scrollToBottom = () => {
+  if (messagesContainer.value) {
+    messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight;
+  }
+};
+
+onMounted(async () => {
+  // 获取可用模型列表
+  await fetchAvailableModels();
+  
+  // 添加欢迎消息
+  messages.value = [
+    {
+      content: '你好！我是AI助手，有什么可以帮助你的吗？',
+      type: 'assistant',
+      timestamp: new Date()
+    }
+  ];
+});
+</script>
+
+<style scoped>
+.chat-container {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  border: 1px solid var(--n-border-color);
+  border-radius: 8px;
+  background-color: var(--n-color);
+}
+
+.chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px;
+}
+
+.message {
+  display: flex;
+  margin-bottom: 16px;
+}
+
+.message.user {
+  flex-direction: row-reverse;
+}
+
+.message-avatar {
+  margin: 0 8px;
+  display: flex;
+  align-items: flex-start;
+}
+
+.message-content {
+  max-width: 70%;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background-color: var(--n-color-modal);
+}
+
+.message.user .message-content {
+  background-color: #2080f0;
+  color: white;
+}
+
+.message-text {
+  margin-bottom: 4px;
+  word-wrap: break-word;
+  white-space: pre-wrap;
+  min-height: 1em;
+}
+
+.message-time {
+  font-size: 12px;
+  opacity: 0.7;
+  text-align: right;
+}
+
+.message.user .message-time {
+  text-align: left;
+}
+
+.chat-input {
+  display: flex;
+  padding: 16px;
+  border-top: 1px solid var(--n-border-color);
+  gap: 8px;
+}
+
+.chat-input .n-select {
+  flex-shrink: 0;
+}
+
+.chat-input .n-input {
+  flex: 1;
+}
+</style>

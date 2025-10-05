@@ -1,22 +1,80 @@
 package com.kb.demo.controller;
 
-import dev.langchain4j.model.chat.ChatLanguageModel;
-import dev.langchain4j.model.dashscope.QwenChatModel;
+import com.kb.demo.service.AiService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 @RestController
 @RequestMapping("/api/ai")
 public class AiController {
 
-    private final ChatLanguageModel model = QwenChatModel.builder()
-            .apiKey(System.getenv("DASHSCOPE_API_KEY"))
-            .modelName("qwen-turbo")
-            .build();
+    private static final Logger logger = LoggerFactory.getLogger(AiController.class);
+    
+    @Autowired
+    private AiService aiService;
+
+    private final ExecutorService executor = Executors.newCachedThreadPool();
 
     @PostMapping("/ask")
-    public Map<String, String> ask(@RequestBody String question) {
-        return Map.of("answer", model.generate(question));
+    public Map<String, Object> ask(@RequestBody Map<String, String> request) {
+        String question = request.get("question");
+        String sessionId = request.get("sessionId");
+        String model = request.get("model"); // 可选参数，不指定则使用默认模型
+        
+        if (model != null && !model.isEmpty()) {
+            return aiService.askQuestion(question, sessionId, model);
+        } else {
+            return aiService.askQuestion(question, sessionId);
+        }
+    }
+
+    @PostMapping(value = "/ask-stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter askStream(@RequestBody Map<String, String> request) {
+        String question = request.get("question");
+        String sessionId = request.get("sessionId");
+        String model = request.get("model"); // 可选参数，不指定则使用默认模型
+        
+        logger.info("收到流式请求 - 问题: {}, 会话ID: {}, 模型: {}", question, sessionId, model);
+        
+        SseEmitter emitter = new SseEmitter(Long.MAX_VALUE);
+        
+        executor.execute(() -> {
+            try {
+                logger.info("开始处理流式请求 - 使用模型: {}", model != null && !model.isEmpty() ? model : "默认模型");
+                if (model != null && !model.isEmpty()) {
+                    aiService.askQuestionStream(question, sessionId, emitter, model);
+                } else {
+                    aiService.askQuestionStream(question, sessionId, emitter);
+                }
+                logger.info("流式请求处理完成");
+            } catch (Exception e) {
+                logger.error("处理流式请求时发生错误: {}", e.getMessage(), e);
+                emitter.completeWithError(e);
+            }
+        });
+        
+        return emitter;
+    }
+
+    @PostMapping("/clear-cache")
+    public Map<String, String> clearCache() {
+        // 清除所有缓存，不限制于特定会话
+        aiService.clearAllCache();
+        
+        return Map.of("message", "缓存已清除");
+    }
+    
+    @GetMapping("/models")
+    public Map<String, Object> getAvailableModels() {
+        // 获取可用的模型列表
+        return aiService.getAvailableModels();
     }
 }

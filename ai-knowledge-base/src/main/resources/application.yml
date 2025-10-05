@@ -1,14 +1,86 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: ai-knowledge-base
+  
+  # 数据库配置
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3307}/ai_knowledge_base?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+    username: root
+    password: root
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  
+  # JPA配置
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+        dialect: org.hibernate.dialect.MySQL8Dialect
+  
+  # Redis配置
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password:
+      database: 0
+      timeout: 10000ms
+      lettuce:
+        pool:
+          max-active: 8
+          max-idle: 8
+          min-idle: 0
+          max-wait: -1ms
+  
+  # Elasticsearch配置
+  elasticsearch:
+    uris: ${ES_HOST:http://localhost:9200}
+  
+  # MVC配置
+  mvc:
+    cors:
+      allowed-origins: "http://localhost:5173"
+      allowed-methods: "GET,POST,PUT,DELETE,OPTIONS"
+      allowed-headers: "*"
+      allow-credentials: true
+      max-age: 3600
+
+# 日志配置
+logging:
+  level:
+    com.kb.demo: DEBUG
+    org.springframework.data.elasticsearch: DEBUG
+    org.springframework.web: DEBUG
+
+# LangChain4J配置
 langchain4j:
+  # 默认模型配置
+  default-model: deepseek
+  
+  # 通义千问配置
   qwen:
     api-key: ${DASHSCOPE_API_KEY}
     base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
     model-name: qwen-turbo
-#  ② 国内 DeepSeek（注释即切换）
-#  deepseek:
-#    api-key: ${DEEPSEEK_API_KEY}
-#    base-url: https://api.deepseek.com
-#    model-name: deepseek-chat
-#  ③ 本地 Ollama（零成本）
-#  ollama:
-#    base-url: http://localhost:11434
-#    model-name: qwen2:7b
+  
+  # DeepSeek配置
+  deepseek:
+    api-key: ${DEEPSEEK_API_KEY}
+    base-url: https://api.deepseek.com
+    model-name: deepseek-chat
+  
+  # Kimi（月之暗面）配置
+  kimi:
+    api-key: ${KIMI_API_KEY}
+    base-url: https://api.moonshot.cn/v1
+    model-name: moonshot-v1-8k
+  
+  # 本地Ollama配置（零成本）
+  ollama:
+    base-url: http://localhost:11434
+    model-name: qwen2:7b

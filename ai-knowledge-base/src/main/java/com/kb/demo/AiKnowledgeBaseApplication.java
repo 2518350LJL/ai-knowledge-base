@@ -1,5 +1,6 @@
 package com.kb.demo;
 
+import io.github.cdimascio.dotenv.Dotenv;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
@@ -10,6 +11,12 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 public class AiKnowledgeBaseApplication {
 
 	public static void main(String[] args) {
+		// 加载.env文件中的环境变量
+		Dotenv dotenv = Dotenv.configure().load();
+		dotenv.entries().forEach(entry -> {
+			System.setProperty(entry.getKey(), entry.getValue());
+		});
+		
 		SpringApplication.run(AiKnowledgeBaseApplication.class, args);
 	}
 
