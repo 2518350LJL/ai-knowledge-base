@@ -1,0 +1,64 @@
+把项目当成一栋三层小楼：
+• 每层干什么
+• 想加新功能时，在哪个目录“添砖加瓦”
+• 每一步的“为什么 + 怎么做”
+
+------------------------------------------------
+一、三层小楼架构图（能背下来）
+
+```
+┌────────────────────────────── 浏览器 (Vue)
+│  http://localhost:5173
+│  1. 页面 + 事件      src/views/xxx.vue
+│  2. 调仓库          src/stores/xxx.js
+│  3. 发请求          src/api/xxx.js
+└────────────────────────────── 传输 (HTTP + JSON)
+
+┌────────────────────────────── 网关 (Spring Boot)
+│  http://localhost:8080
+│  1. 路由            TodoController.java
+│  2. 业务            TodoService.java
+│  3. 数据            TodoMapper.java
+└────────────────────────────── 持久 (MyBatis + MySQL)
+```
+
+------------------------------------------------
+二、新增功能“加页面”万能公式
+
+场景：给 Todo 加“优先级”字段，并做一个 **优先级筛选页面**。
+
+1. 数据库（1 分钟）
+   • Navicat 执行：
+   ```sql
+   ALTER TABLE todo ADD priority TINYINT DEFAULT 1 COMMENT '1低 2中 3高';
+   ```
+
+2. 后端
+   | 文件 | 改动点 | 代码示例 |
+   |---|---|---|
+   | `entity/Todo.java` | 加字段 | `private Integer priority;` |
+   | `mapper/TodoMapper.java` | SQL 里加字段 | `@Select("SELECT id,content,done,priority FROM todo")` |
+   | `service/TodoService.java` | 加业务 | `public List<Todo> listByPriority(Integer p){ return mapper.findByPriority(p); }` |
+   | `controller/TodoController.java` | 加接口 | `@GetMapping("/todos/priority/{p}") public List<Todo> byP(@PathVariable Integer p){ return service.listByPriority(p); }` |
+
+3. 前端
+   | 文件 | 改动点 | 代码示例 |
+   |---|---|---|
+   | `views/PriorityView.vue` | 新建页面 | `<template>...筛选按钮...</template>` |
+   | `api/todo.js` | 加请求 | `export const getByPriority = p => axios.get(\`/api/todos/priority/\${p}\`)` |
+   | `stores/todo.js` | 加动作 | `async loadByPriority(p){ this.list = (await getByPriority(p)).data }` |
+   | `router/index.js` | 加路由 | `{ path:'/priority', component: ()=> import('@/views/PriorityView.vue') }` |
+
+4. 测试
+   • 浏览器访问 `http://localhost:5173/priority`
+   • 选“高优先级” → 只显示 priority=3 的任务 → 数据库实时变 → 成功。
+
+------------------------------------------------
+三、总结
+
+“我在一个三层架构里加功能：
+• **数据库**先改表结构 →
+• **Service**写业务 →
+• **Controller**暴露接口 →
+• **前端**写页面、调仓库、发请求。
+全程遵循 **单一职责**：页面只渲染、Service 只算业务、Mapper 只写 SQL， 10 分钟定位代码。”
