@@ -6,6 +6,11 @@ import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
 
+/**
+ * Redis配置类
+ * 配置Redis连接和序列化方式
+ * @author LiJingLin
+ */
 @Configuration
 public class RedisConfig {
 

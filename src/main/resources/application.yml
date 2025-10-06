@@ -7,7 +7,7 @@ spring:
   
   # 数据库配置
   datasource:
-    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3307}/ai_knowledge_base?useUnicode=true&characterEncoding=utf8&zeroDateTimeBehavior=convertToNull&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3307}/ai_knowledge_base?useUnicode=true&characterEncoding=UTF-8&connectionCollation=utf8mb4_unicode_ci&zeroDateTimeBehavior=convertToNull&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&useServerPrepStmts=true&cachePrepStmts=true&prepStmtCacheSize=250&prepStmtCacheSqlLimit=2048
     username: root
     password: root
     driver-class-name: com.mysql.cj.jdbc.Driver
@@ -49,6 +49,12 @@ spring:
       allowed-headers: "*"
       allow-credentials: true
       max-age: 3600
+  
+  # 文件上传配置
+  servlet:
+    multipart:
+      max-file-size: 10MB
+      max-request-size: 10MB
 
 # 日志配置
 logging:
@@ -60,27 +66,27 @@ logging:
 # LangChain4J配置
 langchain4j:
   # 默认模型配置
-  default-model: deepseek
+  defaultModel: deepseek
   
   # 通义千问配置
   qwen:
-    api-key: ${DASHSCOPE_API_KEY}
-    base-url: https://dashscope.aliyuncs.com/compatible-mode/v1
-    model-name: qwen-turbo
+    apiKey: ${DASHSCOPE_API_KEY}
+    baseUrl: https://dashscope.aliyuncs.com/compatible-mode/v1
+    modelName: qwen-turbo
   
   # DeepSeek配置
   deepseek:
-    api-key: ${DEEPSEEK_API_KEY}
-    base-url: https://api.deepseek.com
-    model-name: deepseek-chat
+    apiKey: ${DEEPSEEK_API_KEY}
+    baseUrl: https://api.deepseek.com
+    modelName: deepseek-chat
   
   # Kimi（月之暗面）配置
   kimi:
-    api-key: ${KIMI_API_KEY}
-    base-url: https://api.moonshot.cn/v1
-    model-name: moonshot-v1-8k
+    apiKey: ${KIMI_API_KEY}
+    baseUrl: https://api.moonshot.cn/v1
+    modelName: moonshot-v1-8k
   
   # 本地Ollama配置（零成本）
   ollama:
-    base-url: http://localhost:11434
-    model-name: qwen2:7b
+    baseUrl: http://localhost:11434
+    modelName: qwen2:7b

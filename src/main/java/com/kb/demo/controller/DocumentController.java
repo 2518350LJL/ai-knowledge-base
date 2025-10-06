@@ -1,85 +1,386 @@
 package com.kb.demo.controller;
 
+import com.kb.demo.dto.DocumentCategoryTagDTO;
+import com.kb.demo.dto.DocumentCreateDTO;
 import com.kb.demo.entity.Document;
-import com.kb.demo.repository.DocumentRepository;
+import com.kb.demo.entity.DocumentVersion;
+import com.kb.demo.service.DocumentCategoryTagService;
+import com.kb.demo.service.DocumentService;
+import com.kb.demo.service.DocumentVersionService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
+import org.springframework.format.annotation.DateTimeFormat;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.HashMap;
 import java.util.Optional;
 
+/**
+ * 文档管理控制器
+ * 提供文档的增删改查和搜索功能
+ * @author LiJingLin
+ */
 @RestController
 @RequestMapping("/api/documents")
 public class DocumentController {
 
     @Autowired
-    private DocumentRepository documentRepository;
+    private DocumentService documentService;
 
+    @Autowired
+    private DocumentCategoryTagService documentCategoryTagService;
+    
+    @Autowired
+    private DocumentVersionService documentVersionService;
+
+    /**
+     * 获取所有文档（分页）
+     * @param page 页码（从0开始）
+     * @param size 每页大小
+     * @param sort 排序字段
+     * @param direction 排序方向（asc/desc）
+     * @return 分页文档列表
+     */
     @GetMapping
-    public ResponseEntity<Map<String, Object>> getAllDocuments(
+    public ResponseEntity<Page<Document>> getAllDocuments(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
-            @RequestParam(defaultValue = "createdAt") String sortBy,
+            @RequestParam(defaultValue = "updatedAt") String sort,
             @RequestParam(defaultValue = "desc") String direction) {
         
-        Sort sort = Sort.by(Sort.Direction.fromString(direction), sortBy);
-        Pageable pageable = PageRequest.of(page, size, sort);
+        Sort.Direction sortDirection = direction.equalsIgnoreCase("desc") ? 
+                Sort.Direction.DESC : Sort.Direction.ASC;
+        Pageable pageable = PageRequest.of(page, size, Sort.by(sortDirection, sort));
         
-        Page<Document> documentPage = documentRepository.findAll(pageable);
-        
-        Map<String, Object> response = new HashMap<>();
-        response.put("content", documentPage.getContent());
-        response.put("totalElements", documentPage.getTotalElements());
-        response.put("totalPages", documentPage.getTotalPages());
-        response.put("currentPage", documentPage.getNumber());
-        response.put("size", documentPage.getSize());
-        
-        return ResponseEntity.ok(response);
+        Page<Document> documents = documentService.getAllDocuments(pageable);
+        return ResponseEntity.ok(documents);
     }
 
     @GetMapping("/{id}")
     public ResponseEntity<Document> getDocumentById(@PathVariable Long id) {
-        Optional<Document> document = documentRepository.findById(id);
-        return document.map(ResponseEntity::ok)
+        return documentService.getDocumentById(id)
+                .map(ResponseEntity::ok)
+                .orElse(ResponseEntity.notFound().build());
+    }
+
+    /**
+     * 获取文档详细信息（包括分类和标签）
+     * @param id 文档ID
+     * @return 文档详细信息
+     */
+    @GetMapping("/{id}/details")
+    public ResponseEntity<Document> getDocumentDetailsById(@PathVariable Long id) {
+        return documentService.getDocumentDetailsById(id)
+                .map(ResponseEntity::ok)
                 .orElse(ResponseEntity.notFound().build());
     }
 
     @PostMapping
-    public Document createDocument(@RequestBody Document document) {
-        return documentRepository.save(document);
+    public ResponseEntity<Document> createDocument(@RequestBody Document document) {
+        Document savedDocument = documentService.saveDocument(document);
+        return ResponseEntity.status(HttpStatus.CREATED).body(savedDocument);
     }
 
-    @PutMapping("/{id}")
-    public ResponseEntity<Document> updateDocument(@PathVariable Long id, @RequestBody Document documentDetails) {
-        Optional<Document> document = documentRepository.findById(id);
+    /**
+     * 创建文档并设置分类和标签
+     * @param documentCreateDTO 文档创建DTO，包含文档信息和分类标签ID
+     * @return 创建的文档
+     */
+    @PostMapping("/with-categories-tags")
+    public ResponseEntity<Document> createDocumentWithCategoriesAndTags(@RequestBody DocumentCreateDTO documentCreateDTO) {
+        // 创建文档
+        Document document = new Document();
+        document.setTitle(documentCreateDTO.getTitle());
+        document.setContent(documentCreateDTO.getContent());
         
-        if (document.isPresent()) {
-            Document updatedDocument = document.get();
-            updatedDocument.setTitle(documentDetails.getTitle());
-            updatedDocument.setContent(documentDetails.getContent());
+        Document savedDocument = documentService.saveDocument(document);
+        
+        // 如果有分类或标签，设置关联关系
+        if ((documentCreateDTO.getCategoryIds() != null && !documentCreateDTO.getCategoryIds().isEmpty()) ||
+            (documentCreateDTO.getTagIds() != null && !documentCreateDTO.getTagIds().isEmpty())) {
             
-            return ResponseEntity.ok(documentRepository.save(updatedDocument));
-        } else {
+            DocumentCategoryTagDTO documentCategoryTagDTO = new DocumentCategoryTagDTO();
+            documentCategoryTagDTO.setDocumentId(savedDocument.getId());
+            documentCategoryTagDTO.setCategoryIds(documentCreateDTO.getCategoryIds());
+            documentCategoryTagDTO.setTagIds(documentCreateDTO.getTagIds());
+            
+            documentCategoryTagService.setDocumentCategoriesAndTags(documentCategoryTagDTO);
+        }
+        
+        return ResponseEntity.status(HttpStatus.CREATED).body(savedDocument);
+    }
+
+    /**
+     * 更新文档
+     * @param id 文档ID
+     * @param document 更新的文档信息
+     * @return 更新后的文档
+     */
+    @PutMapping("/{id}")
+    public ResponseEntity<Document> updateDocument(@PathVariable Long id, @RequestBody Document document) {
+        if (!documentService.getDocumentById(id).isPresent()) {
             return ResponseEntity.notFound().build();
         }
+        
+        document.setId(id);
+        Document updatedDocument = documentService.updateDocument(id, document);
+        return ResponseEntity.ok(updatedDocument);
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteDocument(@PathVariable Long id) {
-        Optional<Document> document = documentRepository.findById(id);
-        
-        if (document.isPresent()) {
-            documentRepository.delete(document.get());
-            return ResponseEntity.noContent().build();
-        } else {
+        if (!documentService.getDocumentById(id).isPresent()) {
             return ResponseEntity.notFound().build();
         }
+        
+        documentService.deleteDocument(id);
+        return ResponseEntity.noContent().build();
     }
+    
+    /**
+     * 根据标题搜索文档
+     * @param title 标题关键词
+     * @return 匹配的文档列表
+     */
+    @GetMapping("/search/title")
+    public ResponseEntity<List<Document>> searchDocumentsByTitle(@RequestParam String title) {
+        List<Document> documents = documentService.searchDocumentsByTitle(title);
+        return ResponseEntity.ok(documents);
+    }
+    
+    /**
+     * 根据内容搜索文档
+     * @param content 内容关键词
+     * @return 匹配的文档列表
+     */
+    @GetMapping("/search/content")
+    public ResponseEntity<List<Document>> searchDocumentsByContent(@RequestParam String content) {
+        List<Document> documents = documentService.searchDocumentsByContent(content);
+        return ResponseEntity.ok(documents);
+    }
+
+    /**
+     * 设置文档的分类和标签
+     * @param id 文档ID
+     * @param documentCategoryTagDTO 文档分类和标签关联DTO
+     * @return 操作结果
+     */
+    @PostMapping("/{id}/categories-tags")
+    public ResponseEntity<Void> setDocumentCategoriesAndTags(
+            @PathVariable Long id, 
+            @RequestBody DocumentCategoryTagDTO documentCategoryTagDTO) {
+        
+        if (!documentService.getDocumentById(id).isPresent()) {
+            return ResponseEntity.notFound().build();
+        }
+        
+        documentCategoryTagDTO.setDocumentId(id);
+        documentCategoryTagService.setDocumentCategoriesAndTags(documentCategoryTagDTO);
+        return ResponseEntity.ok().build();
+    }
+
+    /**
+     * 获取文档的分类ID列表
+     * @param id 文档ID
+     * @return 分类ID列表
+     */
+    @GetMapping("/{id}/categories")
+    public ResponseEntity<List<Long>> getDocumentCategoryIds(@PathVariable Long id) {
+        if (!documentService.getDocumentById(id).isPresent()) {
+            return ResponseEntity.notFound().build();
+        }
+        
+        List<Long> categoryIds = documentCategoryTagService.getDocumentCategoryIds(id);
+        return ResponseEntity.ok(categoryIds);
+    }
+
+    /**
+     * 获取文档的标签ID列表
+     * @param id 文档ID
+     * @return 标签ID列表
+     */
+    @GetMapping("/{id}/tags")
+    public ResponseEntity<List<Long>> getDocumentTagIds(@PathVariable Long id) {
+        if (!documentService.getDocumentById(id).isPresent()) {
+            return ResponseEntity.notFound().build();
+        }
+        
+        List<Long> tagIds = documentCategoryTagService.getDocumentTagIds(id);
+        return ResponseEntity.ok(tagIds);
+    }
+
+    /**
+     * 获取文档的分类名称列表
+     * @param id 文档ID
+     * @return 分类名称列表
+     */
+    @GetMapping("/{id}/category-names")
+    public ResponseEntity<List<String>> getDocumentCategoryNames(@PathVariable Long id) {
+        if (!documentService.getDocumentById(id).isPresent()) {
+            return ResponseEntity.notFound().build();
+        }
+        
+        List<String> categoryNames = documentCategoryTagService.getDocumentCategoryNames(id);
+        return ResponseEntity.ok(categoryNames);
+    }
+
+    /**
+     * 获取文档的标签名称列表
+     * @param id 文档ID
+     * @return 标签名称列表
+     */
+    @GetMapping("/{id}/tag-names")
+    public ResponseEntity<List<String>> getDocumentTagNames(@PathVariable Long id) {
+        if (!documentService.getDocumentById(id).isPresent()) {
+            return ResponseEntity.notFound().build();
+        }
+        
+        List<String> tagNames = documentCategoryTagService.getDocumentTagNames(id);
+        return ResponseEntity.ok(tagNames);
+    }
+    
+    /**
+     * 根据分类ID查找文档
+     * @param categoryId 分类ID
+     * @return 匹配的文档列表
+     */
+    @GetMapping("/category/{categoryId}")
+    public ResponseEntity<List<Document>> getDocumentsByCategory(@PathVariable Long categoryId) {
+        List<Document> documents = documentService.findDocumentsByCategory(categoryId);
+        return ResponseEntity.ok(documents);
+    }
+    
+    /**
+     * 根据标签ID查找文档
+     * @param tagId 标签ID
+     * @return 匹配的文档列表
+     */
+    @GetMapping("/tag/{tagId}")
+    public ResponseEntity<List<Document>> getDocumentsByTag(@PathVariable Long tagId) {
+        List<Document> documents = documentService.findDocumentsByTag(tagId);
+        return ResponseEntity.ok(documents);
+    }
+    
+    /**
+     * 根据多个分类ID查找文档
+     * @param categoryIds 分类ID列表，用逗号分隔
+     * @return 匹配的文档列表
+     */
+    @GetMapping("/categories")
+    public ResponseEntity<List<Document>> getDocumentsByCategories(@RequestParam String categoryIds) {
+        List<Long> ids = parseIds(categoryIds);
+        List<Document> documents = documentService.findDocumentsByCategories(ids);
+        return ResponseEntity.ok(documents);
+    }
+    
+    /**
+     * 根据多个标签ID查找文档
+     * @param tagIds 标签ID列表，用逗号分隔
+     * @return 匹配的文档列表
+     */
+    @GetMapping("/tags")
+    public ResponseEntity<List<Document>> getDocumentsByTags(@RequestParam String tagIds) {
+        List<Long> ids = parseIds(tagIds);
+        List<Document> documents = documentService.findDocumentsByTags(ids);
+        return ResponseEntity.ok(documents);
+    }
+    
+    /**
+     * 根据创建时间范围查找文档
+     * @param startDate 开始时间
+     * @param endDate 结束时间
+     * @return 匹配的文档列表
+     */
+    @GetMapping("/date-range")
+    public ResponseEntity<List<Document>> getDocumentsByDateRange(
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startDate,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endDate) {
+        List<Document> documents = documentService.findDocumentsByDateRange(startDate, endDate);
+        return ResponseEntity.ok(documents);
+    }
+    
+    /**
+     * 高级搜索：根据标题、内容、分类和标签进行搜索
+     * @param title 标题关键词
+     * @param content 内容关键词
+     * @param categoryIds 分类ID列表，用逗号分隔
+     * @param tagIds 标签ID列表，用逗号分隔
+     * @param startDate 开始时间
+     * @param endDate 结束时间
+     * @param page 页码（从0开始）
+     * @param size 每页大小
+     * @param sort 排序字段
+     * @param direction 排序方向（asc/desc）
+     * @return 匹配的文档分页列表
+     */
+    @GetMapping("/advanced-search")
+    public ResponseEntity<Page<Document>> advancedSearch(
+            @RequestParam(required = false) String title,
+            @RequestParam(required = false) String content,
+            @RequestParam(required = false) String categoryIds,
+            @RequestParam(required = false) String tagIds,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startDate,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endDate,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size,
+            @RequestParam(defaultValue = "updatedAt") String sort,
+            @RequestParam(defaultValue = "desc") String direction) {
+        
+        Sort.Direction sortDirection = direction.equalsIgnoreCase("desc") ? 
+                Sort.Direction.DESC : Sort.Direction.ASC;
+        Pageable pageable = PageRequest.of(page, size, Sort.by(sortDirection, sort));
+        
+        List<Long> catIds = categoryIds != null && !categoryIds.isEmpty() ? parseIds(categoryIds) : null;
+        List<Long> tIds = tagIds != null && !tagIds.isEmpty() ? parseIds(tagIds) : null;
+        
+        Page<Document> documents = documentService.advancedSearch(title, content, catIds, tIds, startDate, endDate, pageable);
+        return ResponseEntity.ok(documents);
+    }
+    
+    /**
+     * 解析逗号分隔的ID字符串为ID列表
+     * @param idsStr ID字符串
+     * @return ID列表
+     */
+    private List<Long> parseIds(String idsStr) {
+        return java.util.Arrays.stream(idsStr.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .map(Long::parseLong)
+                .collect(java.util.stream.Collectors.toList());
+    }
+    
+    /**
+     * 获取文档的当前版本号
+     * @param id 文档ID
+     * @return 当前版本号
+     */
+    @GetMapping("/{id}/current-version")
+    public ResponseEntity<Integer> getCurrentVersion(@PathVariable Long id) {
+        Optional<Document> document = documentService.getDocumentById(id);
+        if (!document.isPresent()) {
+            return ResponseEntity.notFound().build();
+        }
+        
+        Integer currentVersion = document.get().getCurrentVersion();
+        if (currentVersion == null) {
+            return ResponseEntity.ok(0);
+        }
+        
+        return ResponseEntity.ok(currentVersion);
+    }
+    
+    
+    
+    
+    
+    
 }

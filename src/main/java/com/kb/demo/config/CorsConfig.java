@@ -7,6 +7,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 /**
  * CORS配置类
  * 解决跨域请求问题
+ * @author LiJingLin
  */
 @Configuration
 public class CorsConfig implements WebMvcConfigurer {

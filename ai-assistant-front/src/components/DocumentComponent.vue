@@ -2,12 +2,76 @@
   <div class="document-container">
     <div class="document-header">
       <h2>文档管理</h2>
-      <n-button type="primary" @click="showAddModal = true">
-        <template #icon>
-          <n-icon><add-outline /></n-icon>
-        </template>
-        添加文档
-      </n-button>
+      <n-space>
+        <n-button type="primary" @click="showAddModal = true">
+          <template #icon>
+            <n-icon><add-outline /></n-icon>
+          </template>
+          添加文档
+        </n-button>
+        <n-button type="info" @click="showUploadModal = true">
+          <template #icon>
+            <n-icon><cloud-upload-outline /></n-icon>
+          </template>
+          上传文件
+        </n-button>
+      </n-space>
+    </div>
+    
+    <!-- 搜索区域 -->
+    <div class="search-section">
+      <n-card>
+  <n-form :model="searchForm" label-placement="left" label-width="80" :show-feedback="false">
+    <n-grid :cols="24" :x-gap="24">
+      <n-form-item-gi :span="8" label="关键词">
+        <n-input v-model:value="searchForm.keyword" placeholder="请输入关键词" clearable>
+          <template #prefix>
+            <n-icon><search-outline /></n-icon>
+          </template>
+        </n-input>
+      </n-form-item-gi>
+      
+      <n-form-item-gi :span="5" label="分类">
+        <n-select v-model:value="searchForm.category" placeholder="请选择分类" clearable :options="categoryOptions" />
+      </n-form-item-gi>
+      
+      <n-form-item-gi :span="5" label="标签">
+        <n-select v-model:value="searchForm.tags" placeholder="请选择标签" multiple clearable :options="tagOptions" />
+      </n-form-item-gi>
+      
+      <n-form-item-gi :span="6" label="操作">
+        <n-space>
+          <n-button type="primary" @click="handleSearch">
+            <template #icon>
+              <n-icon><search-outline /></n-icon>
+            </template>
+            搜索
+          </n-button>
+          <n-button @click="resetSearch">
+            <template #icon>
+              <n-icon><refresh-outline /></n-icon>
+            </template>
+            重置
+          </n-button>
+        </n-space>
+      </n-form-item-gi>
+      
+      <n-form-item-gi :span="5" label="文件类型">
+        <n-select v-model:value="searchForm.fileType" placeholder="请选择文件类型" clearable :options="fileTypeOptions" />
+      </n-form-item-gi>
+      
+      <n-form-item-gi :span="8" label="上传日期">
+        <n-date-picker
+          v-model:value="searchForm.dateRange"
+          type="daterange"
+          clearable
+          format="yyyy-MM-dd"
+          placeholder="请选择日期范围"
+        />
+      </n-form-item-gi>
+    </n-grid>
+  </n-form>
+</n-card>
     </div>
     
     <div class="document-list">
@@ -15,27 +79,59 @@
         <n-empty v-if="documents.length === 0 && !loading" description="暂无文档" />
         
         <n-card v-for="doc in documents" :key="doc.id" class="document-item">
-          <template #header>
-            <div class="document-title">{{ doc.title }}</div>
-          </template>
-          <div class="document-content">{{ doc.content }}</div>
-          <template #footer>
-            <div class="document-actions">
-              <n-button size="small" @click="editDocument(doc)">
-                <template #icon>
-                  <n-icon><create-outline /></n-icon>
-                </template>
-                编辑
-              </n-button>
-              <n-button size="small" type="error" @click="confirmDelete(doc)">
-                <template #icon>
-                  <n-icon><trash-outline /></n-icon>
-                </template>
-                删除
-              </n-button>
-            </div>
-          </template>
-        </n-card>
+      <template #header>
+        <div class="document-title">{{ doc.title }}</div>
+      </template>
+      <template #header-extra>
+        <n-tag v-if="doc.category" type="info">{{ doc.category }}</n-tag>
+        <n-tag v-if="doc.fileType" type="success">{{ doc.fileType }}</n-tag>
+      </template>
+      <div class="document-content">{{ doc.content }}</div>
+      <template #footer>
+        <div class="document-footer">
+          <div class="document-tags" v-if="doc.tags && doc.tags.length > 0">
+            <n-tag v-for="tag in doc.tags" :key="tag" size="small" round>{{ tag }}</n-tag>
+          </div>
+          <div class="document-meta" v-if="doc.createdAt || doc.updatedAt">
+            <span v-if="doc.createdAt">创建: {{ formatDate(doc.createdAt) }}</span>
+            <span v-if="doc.updatedAt">更新: {{ formatDate(doc.updatedAt) }}</span>
+          </div>
+        </div>
+        <div class="document-actions">
+          <n-button size="small" @click="editDocument(doc)">
+            <template #icon>
+              <n-icon><create-outline /></n-icon>
+            </template>
+            编辑
+          </n-button>
+          <n-button size="small" type="info" @click="viewVersions(doc)">
+            <template #icon>
+              <n-icon><git-branch-outline /></n-icon>
+            </template>
+            版本历史
+          </n-button>
+          <n-button size="small" type="error" @click="confirmDelete(doc)">
+            <template #icon>
+              <n-icon><trash-outline /></n-icon>
+            </template>
+            删除
+          </n-button>
+        </div>
+      </template>
+    </n-card>
+        
+        <!-- 分页 -->
+        <div v-if="documents.length > 0" class="pagination-container">
+          <n-pagination
+            v-model:page="pagination.page"
+            v-model:page-size="pagination.size"
+            :item-count="pagination.total"
+            :page-sizes="[10, 20, 50]"
+            show-size-picker
+            @update:page="handlePageChange"
+            @update:page-size="handlePageSizeChange"
+          />
+        </div>
       </n-spin>
     </div>
     
@@ -80,6 +176,25 @@
       </template>
     </n-modal>
     
+    <!-- 文件上传模态框 -->
+    <n-modal
+      v-model:show="showUploadModal"
+      title="上传文件"
+      :mask-closable="false"
+      preset="card"
+      style="max-width: 800px"
+    >
+      <file-upload-component
+        @upload-success="handleUploadSuccess"
+        @upload-error="handleUploadError"
+      />
+      <template #footer>
+        <n-space justify="end">
+          <n-button @click="showUploadModal = false">关闭</n-button>
+        </n-space>
+      </template>
+    </n-modal>
+    
     <!-- 删除确认对话框 -->
     <n-modal
       v-model:show="showDeleteModal"
@@ -91,11 +206,30 @@
       @positive-click="deleteDocument"
       @negative-click="showDeleteModal = false"
     />
+    
+    <!-- 版本历史模态框 -->
+    <n-modal
+      v-model:show="showVersionModal"
+      :title="`文档版本历史 - ${selectedDocument?.title || ''}`"
+      :mask-closable="false"
+      preset="card"
+      style="max-width: 1000px; max-height: 80vh"
+    >
+      <document-version-component
+        v-if="selectedDocument"
+        :document-id="selectedDocument.id"
+      />
+      <template #footer>
+        <n-space justify="end">
+          <n-button @click="showVersionModal = false">关闭</n-button>
+        </n-space>
+      </template>
+    </n-modal>
   </div>
 </template>
 
 <script setup lang="ts">
-import { ref, reactive, onMounted } from 'vue';
+import { ref, reactive, onMounted, computed } from 'vue';
 import {
   NButton,
   NIcon,
@@ -107,10 +241,19 @@ import {
   NFormItem,
   NInput,
   NSpace,
+  NPagination,
+  NInputGroup,
+  NSelect,
+  NGrid,
+  NFormItemGi,
+  NDatePicker,
+  NTag,
   useMessage
 } from 'naive-ui';
-import { AddOutline, CreateOutline, TrashOutline } from '@vicons/ionicons5';
+import { AddOutline, CreateOutline, TrashOutline, CloudUploadOutline, SearchOutline, GitBranchOutline, RefreshOutline } from '@vicons/ionicons5';
 import { documentApi } from '@/services/api';
+import FileUploadComponent from './FileUploadComponent.vue';
+import DocumentVersionComponent from './DocumentVersionComponent.vue';
 
 const message = useMessage();
 
@@ -118,15 +261,78 @@ interface Document {
   id: number;
   title: string;
   content: string;
+  category?: string;
+  tags?: string[];
+  fileType?: string;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 const documents = ref<Document[]>([]);
 const loading = ref(false);
 const saving = ref(false);
 const showAddModal = ref(false);
+const showUploadModal = ref(false);
 const showDeleteModal = ref(false);
+const showVersionModal = ref(false);
 const editingDocument = ref<Document | null>(null);
 const documentToDelete = ref<Document | null>(null);
+const selectedDocument = ref<Document | null>(null);
+
+// 搜索相关
+const searchKeyword = ref('');
+const searchType = ref('title');
+const searchTypeOptions = [
+  { label: '按标题', value: 'title' },
+  { label: '按内容', value: 'content' }
+];
+
+// 高级搜索相关
+const searchForm = reactive({
+  keyword: '',
+  category: '',
+  tags: [],
+  fileType: '',
+  dateRange: null as [number, number] | null
+});
+
+// 分类选项
+const categoryOptions = ref([
+  { label: '技术文档', value: '技术文档' },
+  { label: '产品说明', value: '产品说明' },
+  { label: '用户手册', value: '用户手册' },
+  { label: '会议记录', value: '会议记录' },
+  { label: '项目文档', value: '项目文档' },
+  { label: '其他', value: '其他' }
+]);
+
+// 标签选项
+const tagOptions = ref([
+  { label: '重要', value: '重要' },
+  { label: '待审核', value: '待审核' },
+  { label: '已归档', value: '已归档' },
+  { label: '草稿', value: '草稿' },
+  { label: '公开', value: '公开' },
+  { label: '内部', value: '内部' }
+]);
+
+// 文件类型选项
+const fileTypeOptions = ref([
+  { label: 'PDF', value: 'PDF' },
+  { label: 'Word', value: 'Word' },
+  { label: 'Excel', value: 'Excel' },
+  { label: 'TXT', value: 'TXT' },
+  { label: 'PPT', value: 'PPT' }
+]);
+
+// 分页相关
+const pagination = reactive({
+  page: 1,
+  size: 10,
+  total: 0,
+  sort: 'updatedAt',
+  direction: 'desc'
+});
 
 const formRef = ref();
 const documentForm = reactive({
@@ -148,18 +354,110 @@ const rules = {
 };
 
 // 获取所有文档
-const fetchDocuments = async () => {
+const fetchDocuments = async (isSearch = false) => {
   loading.value = true;
   try {
-    const response = await documentApi.getAllDocuments();
-    // 后端返回的是分页数据，需要从content字段获取实际文档列表
-    documents.value = response.content || [];
+    let response;
+    
+    if (isSearch && (searchForm.keyword.trim() || searchForm.category || searchForm.tags.length > 0 || searchForm.fileType || searchForm.dateRange)) {
+      // 执行高级搜索
+      const searchParams: any = {};
+      
+      if (searchForm.keyword.trim()) {
+        searchParams.keyword = searchForm.keyword;
+      }
+      
+      // 注意：目前后端不支持按分类名称和标签名称搜索，需要先获取ID
+      // 这里暂时不实现分类和标签的搜索，后续可以改进
+      // if (searchForm.category) {
+      //   searchParams.category = searchForm.category;
+      // }
+      // 
+      // if (searchForm.tags.length > 0) {
+      //   searchParams.tags = searchForm.tags;
+      // }
+      
+      if (searchForm.fileType) {
+        // 注意：后端不支持按文件类型搜索，这里暂时不实现
+        // searchParams.fileType = searchForm.fileType;
+      }
+      
+      if (searchForm.dateRange) {
+        searchParams.startDate = new Date(searchForm.dateRange[0]).toISOString();
+        searchParams.endDate = new Date(searchForm.dateRange[1]).toISOString();
+      }
+      
+      // 添加分页和排序参数
+      searchParams.page = pagination.page - 1;
+      searchParams.size = pagination.size;
+      searchParams.sort = pagination.sort;
+      searchParams.direction = pagination.direction;
+      
+      response = await documentApi.advancedSearch(searchParams);
+      documents.value = response.content || [];
+      pagination.total = response.totalElements || 0;
+    } else {
+      // 获取分页文档列表
+      response = await documentApi.getAllDocuments({
+        page: pagination.page - 1,
+        size: pagination.size,
+        sort: pagination.sort,
+        direction: pagination.direction
+      });
+      // 后端返回的是Page<Document>对象
+      documents.value = response.content || [];
+      pagination.total = response.totalElements || 0;
+    }
   } catch (error) {
     message.error('获取文档列表失败');
     console.error('获取文档列表错误:', error);
   } finally {
     loading.value = false;
   }
+};
+
+// 搜索文档
+const handleSearch = () => {
+  pagination.page = 1; // 重置到第一页
+  fetchDocuments(true);
+};
+
+// 重置搜索
+const resetSearch = () => {
+  searchForm.keyword = '';
+  searchForm.category = '';
+  searchForm.tags = [];
+  searchForm.fileType = '';
+  searchForm.dateRange = null;
+  pagination.page = 1;
+  fetchDocuments(false);
+};
+
+// 处理页码变化
+const handlePageChange = (page: number) => {
+  pagination.page = page;
+  fetchDocuments(false);
+};
+
+// 处理每页大小变化
+const handlePageSizeChange = (pageSize: number) => {
+  pagination.size = pageSize;
+  pagination.page = 1; // 重置到第一页
+  fetchDocuments(false);
+};
+
+// 处理文件上传成功
+const handleUploadSuccess = (documents) => {
+  message.success('文件上传成功');
+  showUploadModal.value = false;
+  // 刷新文档列表
+  fetchDocuments(false);
+};
+
+// 处理文件上传错误
+const handleUploadError = (error) => {
+  message.error('文件上传失败');
+  console.error('文件上传错误:', error);
 };
 
 // 编辑文档
@@ -183,7 +481,7 @@ const deleteDocument = async () => {
   try {
     await documentApi.deleteDocument(documentToDelete.value.id);
     message.success('文档删除成功');
-    await fetchDocuments();
+    await fetchDocuments(false);
   } catch (error) {
     message.error('删除文档失败');
     console.error('删除文档错误:', error);
@@ -219,7 +517,7 @@ const saveDocument = async () => {
     
     showAddModal.value = false;
     resetForm();
-    await fetchDocuments();
+    await fetchDocuments(false);
   } catch (error) {
     message.error(editingDocument.value ? '更新文档失败' : '添加文档失败');
     console.error('保存文档错误:', error);
@@ -238,8 +536,27 @@ const resetForm = () => {
   }
 };
 
+// 查看版本历史
+const viewVersions = (doc: Document) => {
+  selectedDocument.value = doc;
+  showVersionModal.value = true;
+};
+
+// 格式化日期
+const formatDate = (dateString: string) => {
+  if (!dateString) return '';
+  const date = new Date(dateString);
+  return date.toLocaleDateString('zh-CN', {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+};
+
 onMounted(() => {
-  fetchDocuments();
+  fetchDocuments(false);
 });
 </script>
 
@@ -254,6 +571,10 @@ onMounted(() => {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  margin-bottom: 16px;
+}
+
+.search-area {
   margin-bottom: 16px;
 }
 
@@ -281,5 +602,31 @@ onMounted(() => {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+  margin-top: 8px;
+}
+
+.document-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.document-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.document-meta {
+  display: flex;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--n-text-color-3);
+}
+
+.pagination-container {
+  margin-top: 16px;
+  display: flex;
+  justify-content: center;
 }
 </style>

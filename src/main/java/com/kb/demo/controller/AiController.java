@@ -12,6 +12,11 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
+/**
+ * AI控制器
+ * 提供AI问答功能，支持普通请求和流式响应
+ * @author LiJingLin
+ */
 @RestController
 @RequestMapping("/api/ai")
 public class AiController {

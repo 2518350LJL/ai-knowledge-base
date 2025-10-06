@@ -10,6 +10,11 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
+/**
+ * AI模型工厂类
+ * 负责创建和管理各种AI模型实例
+ * @author LiJingLin
+ */
 @Service
 public class ModelFactory {
     

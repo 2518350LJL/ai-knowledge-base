@@ -1,15 +1,24 @@
 package com.kb.demo.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import jakarta.persistence.*;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.annotation.LastModifiedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
+/**
+ * 文档实体类
+ * 表示知识库中的文档数据
+ * @author LiJingLin
+ */
 @Entity
 @Table(name = "documents")
 @EntityListeners(AuditingEntityListener.class)
+@JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})
 public class Document {
 
     @Id
@@ -21,6 +30,19 @@ public class Document {
 
     @Column(nullable = false, columnDefinition = "TEXT")
     private String content;
+
+    @OneToMany(mappedBy = "document", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    private List<DocumentCategoryRelation> categoryRelations;
+
+    @OneToMany(mappedBy = "document", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    private List<DocumentTagRelation> tagRelations;
+
+    @OneToMany(mappedBy = "document", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @JsonIgnore
+    private List<DocumentVersion> versions;
+
+    @Column(name = "current_version")
+    private Integer currentVersion;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     @CreatedDate
@@ -53,6 +75,38 @@ public class Document {
 
     public void setContent(String content) {
         this.content = content;
+    }
+
+    public List<DocumentCategoryRelation> getCategoryRelations() {
+        return categoryRelations;
+    }
+
+    public void setCategoryRelations(List<DocumentCategoryRelation> categoryRelations) {
+        this.categoryRelations = categoryRelations;
+    }
+
+    public List<DocumentTagRelation> getTagRelations() {
+        return tagRelations;
+    }
+
+    public void setTagRelations(List<DocumentTagRelation> tagRelations) {
+        this.tagRelations = tagRelations;
+    }
+
+    public List<DocumentVersion> getVersions() {
+        return versions;
+    }
+
+    public void setVersions(List<DocumentVersion> versions) {
+        this.versions = versions;
+    }
+
+    public Integer getCurrentVersion() {
+        return currentVersion;
+    }
+
+    public void setCurrentVersion(Integer currentVersion) {
+        this.currentVersion = currentVersion;
     }
 
     public LocalDateTime getCreatedAt() {

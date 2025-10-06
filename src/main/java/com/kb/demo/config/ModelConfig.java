@@ -3,6 +3,11 @@ package com.kb.demo.config;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
+/**
+ * AI模型配置类
+ * 配置各种AI模型的参数和属性
+ * @author LiJingLin
+ */
 @Component
 @ConfigurationProperties(prefix = "langchain4j")
 public class ModelConfig {

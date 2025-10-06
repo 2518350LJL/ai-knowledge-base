@@ -19,6 +19,11 @@ import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
+/**
+ * AI服务类
+ * 提供AI问答功能，支持多种模型和流式响应
+ * @author LiJingLin
+ */
 @Service
 public class AiService {
 
