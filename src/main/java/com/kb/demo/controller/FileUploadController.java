@@ -37,6 +37,9 @@ public class FileUploadController {
     @Autowired
     private DocumentCategoryTagService documentCategoryTagService;
     
+    @Autowired
+    private com.kb.demo.service.DocumentChunkService documentChunkService;
+    
     /**
      * 上传并解析文件
      * @param file 上传的文件
@@ -68,10 +71,10 @@ public class FileUploadController {
             String enhancedContent = String.format("文件类型: %s\n\n%s", fileType, parseResult.get("content"));
             document.setContent(enhancedContent);
             
-            // 保存文档
-            Document savedDocument = documentService.saveDocument(document);
+            // 保存文档并进行向量化处理
+            Document savedDocument = documentService.saveDocument(document, true);
             
-            logger.info("文件上传并解析成功: {}", savedDocument.getTitle());
+            logger.info("✅ 文件上传并解析成功(含向量化): {}", savedDocument.getTitle());
             
             return ResponseEntity.ok(savedDocument);
             
@@ -118,8 +121,8 @@ public class FileUploadController {
             String enhancedContent = String.format("文件类型: %s\n\n%s", fileType, parseResult.get("content"));
             document.setContent(enhancedContent);
             
-            // 保存文档
-            Document savedDocument = documentService.saveDocument(document);
+            // 保存文档并进行向量化处理
+            Document savedDocument = documentService.saveDocument(document, true);
             
             // 设置分类和标签
             if (categoryIds != null && !categoryIds.isEmpty()) {
@@ -130,7 +133,7 @@ public class FileUploadController {
                 documentCategoryTagService.setDocumentCategoriesAndTags(documentCategoryTagDTO);
             }
             
-            logger.info("文件上传并解析成功，已设置分类和标签: {}", savedDocument.getTitle());
+            logger.info("✅ 文件上传并解析成功(含向量化)，已设置分类和标签: {}", savedDocument.getTitle());
             
             return ResponseEntity.ok(savedDocument);
             

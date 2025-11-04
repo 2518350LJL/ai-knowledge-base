@@ -297,24 +297,10 @@ const searchForm = reactive({
 });
 
 // 分类选项
-const categoryOptions = ref([
-  { label: '技术文档', value: '技术文档' },
-  { label: '产品说明', value: '产品说明' },
-  { label: '用户手册', value: '用户手册' },
-  { label: '会议记录', value: '会议记录' },
-  { label: '项目文档', value: '项目文档' },
-  { label: '其他', value: '其他' }
-]);
+const categoryOptions = ref([]);
 
 // 标签选项
-const tagOptions = ref([
-  { label: '重要', value: '重要' },
-  { label: '待审核', value: '待审核' },
-  { label: '已归档', value: '已归档' },
-  { label: '草稿', value: '草稿' },
-  { label: '公开', value: '公开' },
-  { label: '内部', value: '内部' }
-]);
+const tagOptions = ref([]);
 
 // 文件类型选项
 const fileTypeOptions = ref([
@@ -324,6 +310,51 @@ const fileTypeOptions = ref([
   { label: 'TXT', value: 'TXT' },
   { label: 'PPT', value: 'PPT' }
 ]);
+
+// 获取分类和标签数据
+const fetchCategoriesAndTags = async () => {
+  try {
+    // 获取分类数据
+    const categoriesResponse = await documentApi.getAllCategories();
+    if (categoriesResponse && Array.isArray(categoriesResponse)) {
+      categoryOptions.value = categoriesResponse.map(category => ({
+        id: category.id,
+        label: category.name,
+        value: category.name
+      }));
+    }
+    
+    // 获取标签数据
+    const tagsResponse = await documentApi.getAllTags();
+    if (tagsResponse && Array.isArray(tagsResponse)) {
+      tagOptions.value = tagsResponse.map(tag => ({
+        id: tag.id,
+        label: tag.name,
+        value: tag.name
+      }));
+    }
+  } catch (error) {
+    console.error('获取分类和标签数据失败:', error);
+    // 如果获取失败，使用默认数据
+    categoryOptions.value = [
+      { id: 1, label: '技术文档', value: '技术文档' },
+      { id: 2, label: '产品说明', value: '产品说明' },
+      { id: 3, label: '用户手册', value: '用户手册' },
+      { id: 4, label: '会议记录', value: '会议记录' },
+      { id: 5, label: '项目文档', value: '项目文档' },
+      { id: 6, label: '其他', value: '其他' }
+    ];
+    
+    tagOptions.value = [
+      { id: 1, label: '重要', value: '重要' },
+      { id: 2, label: '待审核', value: '待审核' },
+      { id: 3, label: '已归档', value: '已归档' },
+      { id: 4, label: '草稿', value: '草稿' },
+      { id: 5, label: '公开', value: '公开' },
+      { id: 6, label: '内部', value: '内部' }
+    ];
+  }
+};
 
 // 分页相关
 const pagination = reactive({
@@ -367,19 +398,29 @@ const fetchDocuments = async (isSearch = false) => {
         searchParams.keyword = searchForm.keyword;
       }
       
-      // 注意：目前后端不支持按分类名称和标签名称搜索，需要先获取ID
-      // 这里暂时不实现分类和标签的搜索，后续可以改进
-      // if (searchForm.category) {
-      //   searchParams.category = searchForm.category;
-      // }
-      // 
-      // if (searchForm.tags.length > 0) {
-      //   searchParams.tags = searchForm.tags;
-      // }
+      // 将分类名称转换为ID
+      if (searchForm.category) {
+        const selectedCategory = categoryOptions.value.find(cat => cat.value === searchForm.category);
+        if (selectedCategory && selectedCategory.id) {
+          searchParams.categoryIds = selectedCategory.id.toString();
+        }
+      }
       
+      // 将标签名称转换为ID
+      if (searchForm.tags.length > 0) {
+        const selectedTagIds = searchForm.tags.map(tagName => {
+          const tag = tagOptions.value.find(t => t.value === tagName);
+          return tag ? tag.id : null;
+        }).filter(id => id !== null);
+        
+        if (selectedTagIds.length > 0) {
+          searchParams.tagIds = selectedTagIds.join(',');
+        }
+      }
+      
+      // 添加文件类型参数
       if (searchForm.fileType) {
-        // 注意：后端不支持按文件类型搜索，这里暂时不实现
-        // searchParams.fileType = searchForm.fileType;
+        searchParams.fileType = searchForm.fileType;
       }
       
       if (searchForm.dateRange) {
@@ -411,6 +452,8 @@ const fetchDocuments = async (isSearch = false) => {
   } catch (error) {
     message.error('获取文档列表失败');
     console.error('获取文档列表错误:', error);
+    documents.value = [];
+    pagination.total = 0;
   } finally {
     loading.value = false;
   }
@@ -557,52 +600,76 @@ const formatDate = (dateString: string) => {
 
 onMounted(() => {
   fetchDocuments(false);
+  fetchCategoriesAndTags();
 });
 </script>
 
 <style scoped>
 .document-container {
   height: 100%;
+  width: 100%;
   display: flex;
   flex-direction: column;
+  padding: 20px;
+  box-sizing: border-box;
+  overflow: hidden;
+  margin: 0;
 }
 
 .document-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  margin-bottom: 16px;
+  margin-bottom: 20px;
+  padding: 0 4px;
 }
 
-.search-area {
-  margin-bottom: 16px;
+.search-section {
+  margin-bottom: 20px;
 }
 
 .document-list {
   flex: 1;
   overflow-y: auto;
+  padding-right: 4px;
 }
 
 .document-item {
   margin-bottom: 16px;
+  transition: all 0.3s ease;
+  border-radius: 8px;
+}
+
+.document-item:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+  transform: translateY(-2px);
 }
 
 .document-title {
   font-weight: bold;
   font-size: 16px;
+  color: var(--primary-color);
 }
 
 .document-content {
   color: var(--n-text-color-2);
   white-space: pre-wrap;
   word-break: break-word;
+  line-height: 1.6;
+  margin-top: 8px;
+  max-height: 100px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
 }
 
 .document-actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 8px;
+  margin-top: 12px;
 }
 
 .document-footer {
@@ -625,8 +692,9 @@ onMounted(() => {
 }
 
 .pagination-container {
-  margin-top: 16px;
+  margin-top: 20px;
   display: flex;
   justify-content: center;
+  padding: 10px 0;
 }
 </style>

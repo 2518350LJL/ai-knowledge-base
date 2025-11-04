@@ -40,6 +40,9 @@ public class DocumentController {
     
     @Autowired
     private DocumentVersionService documentVersionService;
+    
+    @Autowired
+    private com.kb.demo.service.DocumentChunkService documentChunkService;
 
     /**
      * 获取所有文档（分页）
@@ -66,9 +69,11 @@ public class DocumentController {
 
     @GetMapping("/{id}")
     public ResponseEntity<Document> getDocumentById(@PathVariable Long id) {
-        return documentService.getDocumentById(id)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+        Document document = documentService.getDocumentById(id);
+        if (document == null) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(document);
     }
 
     /**
@@ -78,9 +83,11 @@ public class DocumentController {
      */
     @GetMapping("/{id}/details")
     public ResponseEntity<Document> getDocumentDetailsById(@PathVariable Long id) {
-        return documentService.getDocumentDetailsById(id)
-                .map(ResponseEntity::ok)
-                .orElse(ResponseEntity.notFound().build());
+        Optional<Document> document = documentService.getDocumentDetailsById(id);
+        if (document.isEmpty()) {
+            return ResponseEntity.notFound().build();
+        }
+        return ResponseEntity.ok(document.get());
     }
 
     @PostMapping
@@ -126,18 +133,20 @@ public class DocumentController {
      */
     @PutMapping("/{id}")
     public ResponseEntity<Document> updateDocument(@PathVariable Long id, @RequestBody Document document) {
-        if (!documentService.getDocumentById(id).isPresent()) {
+        Document existingDocument = documentService.getDocumentById(id);
+        if (existingDocument == null) {
             return ResponseEntity.notFound().build();
         }
         
         document.setId(id);
-        Document updatedDocument = documentService.updateDocument(id, document);
+        Document updatedDocument = documentService.updateDocumentWithVersion(id, document);
         return ResponseEntity.ok(updatedDocument);
     }
 
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteDocument(@PathVariable Long id) {
-        if (!documentService.getDocumentById(id).isPresent()) {
+        Document document = documentService.getDocumentById(id);
+        if (document == null) {
             return ResponseEntity.notFound().build();
         }
         
@@ -178,7 +187,8 @@ public class DocumentController {
             @PathVariable Long id, 
             @RequestBody DocumentCategoryTagDTO documentCategoryTagDTO) {
         
-        if (!documentService.getDocumentById(id).isPresent()) {
+        Document document = documentService.getDocumentById(id);
+        if (document == null) {
             return ResponseEntity.notFound().build();
         }
         
@@ -194,7 +204,8 @@ public class DocumentController {
      */
     @GetMapping("/{id}/categories")
     public ResponseEntity<List<Long>> getDocumentCategoryIds(@PathVariable Long id) {
-        if (!documentService.getDocumentById(id).isPresent()) {
+        Document document = documentService.getDocumentById(id);
+        if (document == null) {
             return ResponseEntity.notFound().build();
         }
         
@@ -209,7 +220,8 @@ public class DocumentController {
      */
     @GetMapping("/{id}/tags")
     public ResponseEntity<List<Long>> getDocumentTagIds(@PathVariable Long id) {
-        if (!documentService.getDocumentById(id).isPresent()) {
+        Document document = documentService.getDocumentById(id);
+        if (document == null) {
             return ResponseEntity.notFound().build();
         }
         
@@ -224,7 +236,8 @@ public class DocumentController {
      */
     @GetMapping("/{id}/category-names")
     public ResponseEntity<List<String>> getDocumentCategoryNames(@PathVariable Long id) {
-        if (!documentService.getDocumentById(id).isPresent()) {
+        Document document = documentService.getDocumentById(id);
+        if (document == null) {
             return ResponseEntity.notFound().build();
         }
         
@@ -239,7 +252,8 @@ public class DocumentController {
      */
     @GetMapping("/{id}/tag-names")
     public ResponseEntity<List<String>> getDocumentTagNames(@PathVariable Long id) {
-        if (!documentService.getDocumentById(id).isPresent()) {
+        Document document = documentService.getDocumentById(id);
+        if (document == null) {
             return ResponseEntity.notFound().build();
         }
         
@@ -313,6 +327,7 @@ public class DocumentController {
      * @param content 内容关键词
      * @param categoryIds 分类ID列表，用逗号分隔
      * @param tagIds 标签ID列表，用逗号分隔
+     * @param fileType 文件类型
      * @param startDate 开始时间
      * @param endDate 结束时间
      * @param page 页码（从0开始）
@@ -327,6 +342,7 @@ public class DocumentController {
             @RequestParam(required = false) String content,
             @RequestParam(required = false) String categoryIds,
             @RequestParam(required = false) String tagIds,
+            @RequestParam(required = false) String fileType,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startDate,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endDate,
             @RequestParam(defaultValue = "0") int page,
@@ -341,7 +357,7 @@ public class DocumentController {
         List<Long> catIds = categoryIds != null && !categoryIds.isEmpty() ? parseIds(categoryIds) : null;
         List<Long> tIds = tagIds != null && !tagIds.isEmpty() ? parseIds(tagIds) : null;
         
-        Page<Document> documents = documentService.advancedSearch(title, content, catIds, tIds, startDate, endDate, pageable);
+        Page<Document> documents = documentService.advancedSearch(title, content, catIds, tIds, fileType, startDate, endDate, pageable);
         return ResponseEntity.ok(documents);
     }
     
@@ -365,17 +381,73 @@ public class DocumentController {
      */
     @GetMapping("/{id}/current-version")
     public ResponseEntity<Integer> getCurrentVersion(@PathVariable Long id) {
-        Optional<Document> document = documentService.getDocumentById(id);
-        if (!document.isPresent()) {
+        Document document = documentService.getDocumentById(id);
+        if (document == null) {
             return ResponseEntity.notFound().build();
         }
         
-        Integer currentVersion = document.get().getCurrentVersion();
+        Integer currentVersion = document.getCurrentVersion();
         if (currentVersion == null) {
             return ResponseEntity.ok(0);
         }
         
         return ResponseEntity.ok(currentVersion);
+    }
+    
+    /**
+     * 对所有文档进行向量化处理
+     * @return 处理结果
+     */
+    @PostMapping("/vectorize/all")
+    public ResponseEntity<Map<String, Object>> vectorizeAllDocuments() {
+        try {
+            int totalChunks = documentChunkService.processAllDocuments();
+            
+            Map<String, Object> result = new HashMap<>();
+            result.put("success", true);
+            result.put("totalChunks", totalChunks);
+            result.put("message", "✅ 所有文档向量化处理完成，共生成 " + totalChunks + " 个文档块");
+            
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            Map<String, Object> result = new HashMap<>();
+            result.put("success", false);
+            result.put("message", "向量化处理失败: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(result);
+        }
+    }
+    
+    /**
+     * 对单个文档进行向量化处理
+     * @param id 文档ID
+     * @return 处理结果
+     */
+    @PostMapping("/{id}/vectorize")
+    public ResponseEntity<Map<String, Object>> vectorizeDocument(@PathVariable Long id) {
+        try {
+            Document document = documentService.getDocumentById(id);
+            if (document == null) {
+                Map<String, Object> result = new HashMap<>();
+                result.put("success", false);
+                result.put("message", "文档不存在");
+                return ResponseEntity.notFound().build();
+            }
+            
+            int chunks = documentChunkService.processDocument(id);
+            
+            Map<String, Object> result = new HashMap<>();
+            result.put("success", true);
+            result.put("documentId", id);
+            result.put("chunks", chunks);
+            result.put("message", "✅ 文档向量化处理完成，共生成 " + chunks + " 个文档块");
+            
+            return ResponseEntity.ok(result);
+        } catch (Exception e) {
+            Map<String, Object> result = new HashMap<>();
+            result.put("success", false);
+            result.put("message", "向量化处理失败: " + e.getMessage());
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(result);
+        }
     }
     
     

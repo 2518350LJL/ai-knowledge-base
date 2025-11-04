@@ -16,13 +16,16 @@ services:
       - ./mysql-init:/docker-entrypoint-initdb.d
 
   redis:
-    image: m.daocloud.io/docker.io/redis:7-alpine     # 纯 Redis，Stack 后续单独加
+    image: m.daocloud.io/docker.io/redis/redis-stack:latest     # Redis Stack 支持向量检索
     container_name: kb-redis
     restart: always
     ports:
-      - "6379:6379"
+      - "6379:6379"      # Redis端口
+      - "8001:8001"      # RedisInsight端口
     volumes:
       - redis-data:/data
+    environment:
+      - REDIS_ARGS=--save 60 1 --loglevel warning
 
   elasticsearch:
     image: m.daocloud.io/docker.io/elastic/elasticsearch:7.17.0

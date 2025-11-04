@@ -42,6 +42,7 @@ public class AiController {
     }
 
     @PostMapping(value = "/ask-stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    @CrossOrigin(origins = {"http://localhost:5173", "http://localhost:3000"})
     public SseEmitter askStream(@RequestBody Map<String, String> request) {
         String question = request.get("question");
         String sessionId = request.get("sessionId");

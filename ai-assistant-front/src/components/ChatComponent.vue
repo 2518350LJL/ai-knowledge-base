@@ -15,7 +15,7 @@
         <div class="message-content">
           <div class="message-text">
             {{ message.content }}
-            <n-spin v-if="loading && message.type === 'assistant' && index === messages.length - 1" size="small" style="display: inline-block; margin-left: 8px;" />
+            <n-spin v-if="loading && message.type === 'assistant' && index === messages.length - 1 && !message.content" size="small" style="display: inline-block; margin-left: 8px;" />
           </div>
           <div class="message-time">{{ formatTime(message.timestamp) }}</div>
         </div>
@@ -77,20 +77,21 @@ const loading = ref(false);
 const messagesContainer = ref<HTMLElement>();
 const selectedModel = ref('deepseek');
 const modelOptions = ref<ModelOption[]>([]);
+const sessionId = ref(`session-${Date.now()}`); // 生成会话ID
 
 // 获取可用模型列表
 const fetchAvailableModels = async () => {
   try {
-    const response = await aiApi.getAvailableModels();
+    const response: any = await aiApi.getAvailableModels();
     // 确保response.models是一个数组
     const models = response.models || [];
-    modelOptions.value = models.map(model => ({
+    modelOptions.value = models.map((model: string) => ({
       label: model,
       value: model
     }));
     // 设置默认选中的模型
     if (modelOptions.value.length > 0) {
-      selectedModel.value = response.default || modelOptions.value[0].value;
+      selectedModel.value = response.default || modelOptions.value[0]?.value || 'deepseek';
     }
   } catch (error) {
     console.error('获取模型列表失败:', error);
@@ -128,37 +129,38 @@ const sendMessage = async () => {
   
   try {
     // 使用流式API获取回答
-      await aiApi.askQuestionStream(
-        question,
-        // 处理流式消息
-        (message: string) => {
-          // 更新最后一条助手消息
-          const lastMessage = messages.value[messages.value.length - 1];
-          if (lastMessage && lastMessage.type === 'assistant') {
-            // 确保消息不为空且不是纯空白字符
-            if (message && message.trim()) {
-              lastMessage.content += message;
-              
-              // 强制触发Vue的响应式更新
-              messages.value = [...messages.value];
-              
-              // 滚动到底部以显示新内容
-              nextTick(() => {
-                scrollToBottom();
-              });
-            }
+    await aiApi.askQuestionStream(
+      question,
+      sessionId.value, // 传递sessionId
+      // 处理流式消息
+      (message: string) => {
+        // 更新最后一条助手消息
+        const lastMessage = messages.value[messages.value.length - 1];
+        if (lastMessage && lastMessage.type === 'assistant') {
+          // 确保消息不为空且不是纯空白字符
+          if (message && message.trim()) {
+            lastMessage.content += message;
+            
+            // 强制触发Vue的响应式更新
+            messages.value = [...messages.value];
+            
+            // 滚动到底部以显示新内容
+            nextTick(() => {
+              scrollToBottom();
+            });
           }
-        },
-        // 处理完成事件
-        (fromCache: boolean) => {
-          loading.value = false;
-          if (fromCache) {
-            message.info('回答来自缓存');
-          }
-        },
-        // 传递选中的模型
-        selectedModel.value
-      );
+        }
+      },
+      // 处理完成事件
+      (fromCache: boolean, model?: string) => {
+        loading.value = false;
+        if (fromCache) {
+          message.info('回答来自缓存');
+        }
+      },
+      // 传递选中的模型
+      selectedModel.value
+    );
   } catch (error) {
     message.error('发送消息失败，请重试');
     // 移除空的助手消息
@@ -171,6 +173,9 @@ const sendMessage = async () => {
 const clearCache = async () => {
   try {
     await aiApi.clearCache();
+    
+    // 重置sessionId
+    sessionId.value = `session-${Date.now()}`;
     
     // 重置聊天记录到初始状态
     messages.value = [
@@ -223,73 +228,114 @@ onMounted(async () => {
   display: flex;
   flex-direction: column;
   height: 100%;
-  border: 1px solid var(--n-border-color);
+  width: 100%;
   border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
   background-color: var(--n-color);
+  overflow: hidden;
+  margin: 0;
+  padding: 20px;
+  box-sizing: border-box;
 }
 
 .chat-messages {
   flex: 1;
   overflow-y: auto;
-  padding: 16px;
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
 }
 
 .message {
   display: flex;
-  margin-bottom: 16px;
+  max-width: 80%;
 }
 
 .message.user {
+  align-self: flex-end;
   flex-direction: row-reverse;
 }
 
+.message.assistant {
+  align-self: flex-start;
+}
+
 .message-avatar {
-  margin: 0 8px;
+  margin: 0 12px;
   display: flex;
   align-items: flex-start;
+  flex-shrink: 0;
 }
 
 .message-content {
-  max-width: 70%;
-  padding: 8px 12px;
-  border-radius: 8px;
+  padding: 12px 16px;
+  border-radius: 12px;
   background-color: var(--n-color-modal);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
 }
 
 .message.user .message-content {
-  background-color: #2080f0;
-  color: white;
+  background-color: #2080f0 !important;
+  color: #ffffff !important;
+}
+
+.message.assistant .message-content {
+  background-color: var(--n-color-modal);
+  color: var(--n-text-color);
 }
 
 .message-text {
-  margin-bottom: 4px;
+  margin-bottom: 8px;
   word-wrap: break-word;
   white-space: pre-wrap;
+  line-height: 1.5;
   min-height: 1em;
+  color: inherit;
+}
+
+.message.user .message-text {
+  color: #ffffff !important;
+}
+
+.message.assistant .message-text {
+  color: var(--n-text-color);
 }
 
 .message-time {
   font-size: 12px;
   opacity: 0.7;
   text-align: right;
+  color: inherit;
 }
 
 .message.user .message-time {
   text-align: left;
+  color: rgba(255, 255, 255, 0.8) !important;
+}
+
+.message.assistant .message-time {
+  color: var(--n-text-color-disabled);
 }
 
 .chat-input {
   display: flex;
-  padding: 16px;
-  border-top: 1px solid var(--n-border-color);
-  gap: 8px;
+  padding: 16px 20px;
+  border-top: 1px solid var(--n-divider-color);
+  gap: 12px;
+  background-color: var(--n-color);
 }
 
 .chat-input .n-select {
   flex-shrink: 0;
+  width: 160px;
 }
 
 .chat-input .n-input {
   flex: 1;
+}
+
+.chat-input .n-button {
+  border-radius: 6px;
 }
 </style>

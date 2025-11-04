@@ -40,7 +40,7 @@ public class DocumentVersionController {
         DocumentVersion version = documentVersionService.createVersion(documentId, changeSummary, createdBy);
         
         // 更新文档的当前版本号
-        Document document = documentService.getDocumentById(documentId).get();
+        Document document = documentService.getDocumentById(documentId);
         document.setCurrentVersion(version.getVersionNumber());
         documentService.saveDocument(document);
         

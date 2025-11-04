@@ -77,11 +77,12 @@ public interface DocumentRepository extends JpaRepository<Document, Long> {
     List<Document> findByUpdatedAtBetween(LocalDateTime startDate, LocalDateTime endDate);
     
     /**
-     * 高级搜索：根据标题、内容、分类和标签进行搜索
+     * 高级搜索：根据标题、内容、分类、标签和文件类型进行搜索
      * @param title 标题关键词
      * @param content 内容关键词
      * @param categoryIds 分类ID列表
      * @param tagIds 标签ID列表
+     * @param fileType 文件类型
      * @param startDate 开始时间
      * @param endDate 结束时间
      * @param pageable 分页参数
@@ -94,6 +95,7 @@ public interface DocumentRepository extends JpaRepository<Document, Long> {
            "AND (:content IS NULL OR :content = '' OR LOWER(d.content) LIKE LOWER(CONCAT('%', :content, '%'))) " +
            "AND (:categoryIds IS NULL OR cr.category.id IN :categoryIds) " +
            "AND (:tagIds IS NULL OR tr.tag.id IN :tagIds) " +
+           "AND (:fileType IS NULL OR :fileType = '' OR d.fileType = :fileType) " +
            "AND (:startDate IS NULL OR d.createdAt >= :startDate) " +
            "AND (:endDate IS NULL OR d.createdAt <= :endDate)")
     Page<Document> advancedSearch(
@@ -101,8 +103,24 @@ public interface DocumentRepository extends JpaRepository<Document, Long> {
         @Param("content") String content,
         @Param("categoryIds") List<Long> categoryIds,
         @Param("tagIds") List<Long> tagIds,
+        @Param("fileType") String fileType,
         @Param("startDate") LocalDateTime startDate,
         @Param("endDate") LocalDateTime endDate,
         Pageable pageable
     );
+    
+    /**
+     * 根据标题或内容搜索文档（不区分大小写）
+     * @param title 标题关键词
+     * @param content 内容关键词
+     * @return 匹配的文档列表
+     */
+    List<Document> findByTitleContainingIgnoreCaseOrContentContainingIgnoreCase(String title, String content);
+    
+    /**
+     * 获取所有文档ID列表
+     * @return 文档ID列表
+     */
+    @Query("SELECT d.id FROM Document d")
+    List<Long> findAllDocumentIds();
 }

@@ -32,17 +32,26 @@ public class Document {
     private String content;
 
     @OneToMany(mappedBy = "document", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @JsonIgnore
     private List<DocumentCategoryRelation> categoryRelations;
 
     @OneToMany(mappedBy = "document", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @JsonIgnore
     private List<DocumentTagRelation> tagRelations;
 
     @OneToMany(mappedBy = "document", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @JsonIgnore
     private List<DocumentVersion> versions;
 
+    @OneToMany(mappedBy = "document", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    @JsonIgnore
+    private List<DocumentChunk> chunks;
+
     @Column(name = "current_version")
     private Integer currentVersion;
+
+    @Column(name = "file_type")
+    private String fileType;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     @CreatedDate
@@ -101,12 +110,28 @@ public class Document {
         this.versions = versions;
     }
 
+    public List<DocumentChunk> getChunks() {
+        return chunks;
+    }
+
+    public void setChunks(List<DocumentChunk> chunks) {
+        this.chunks = chunks;
+    }
+
     public Integer getCurrentVersion() {
         return currentVersion;
     }
 
     public void setCurrentVersion(Integer currentVersion) {
         this.currentVersion = currentVersion;
+    }
+
+    public String getFileType() {
+        return fileType;
+    }
+
+    public void setFileType(String fileType) {
+        this.fileType = fileType;
     }
 
     public LocalDateTime getCreatedAt() {

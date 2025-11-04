@@ -3,12 +3,14 @@ package com.kb.demo.service;
 import com.kb.demo.config.ModelConfig;
 import com.kb.demo.entity.Document;
 import com.kb.demo.repository.DocumentRepository;
+import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.model.chat.ChatLanguageModel;
-import dev.langchain4j.model.dashscope.QwenChatModel;
+import dev.langchain4j.model.chat.StreamingChatLanguageModel;
+import dev.langchain4j.model.output.Response;
+import dev.langchain4j.model.StreamingResponseHandler;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -40,6 +42,9 @@ public class AiService {
 
     @Autowired
     private RedisTemplate<String, String> redisTemplate;
+    
+    @Autowired
+    private VectorSearchService vectorSearchService;
 
     public Map<String, Object> askQuestion(String question, String sessionId) {
         return askQuestion(question, sessionId, modelConfig.getDefaultModel());
@@ -55,11 +60,24 @@ public class AiService {
             return Map.of("answer", cachedAnswer, "fromCache", true, "model", modelName);
         }
         
-        // 获取知识库中的所有文档
-        List<Document> documents = documentRepository.findAll();
+        // 使用向量检索获取相关文档
+        List<Document> relevantDocuments = vectorSearchService.searchDocuments(question);
+        
+        // 如果向量检索结果不足，补充获取知识库中的所有文档
+        if (relevantDocuments.size() < 3) {
+            List<Document> allDocuments = documentRepository.findAll();
+            for (Document doc : allDocuments) {
+                if (!relevantDocuments.contains(doc)) {
+                    relevantDocuments.add(doc);
+                    if (relevantDocuments.size() >= 5) { // 限制最多5个文档
+                        break;
+                    }
+                }
+            }
+        }
         
         // 构建上下文
-        String context = documents.stream()
+        String context = relevantDocuments.stream()
                 .map(doc -> "标题: " + doc.getTitle() + "\n内容: " + doc.getContent())
                 .collect(Collectors.joining("\n\n"));
         
@@ -98,26 +116,42 @@ public class AiService {
             // 如果有缓存，逐个字符发送
             for (int i = 0; i < cachedAnswer.length(); i++) {
                 String charToSend = String.valueOf(cachedAnswer.charAt(i));
-                String sseMessage = "event: message\ndata: " + charToSend + "\n\n";
-                emitter.send(sseMessage);
+                emitter.send(SseEmitter.event()
+                        .name("message")
+                        .data(charToSend));
                 try {
                     Thread.sleep(30); // 模拟打字效果
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                 }
             }
-            String metadataMessage = "event: metadata\ndata: {\"fromCache\":true,\"model\":\"" + modelName + "\"}\n\n";
-            emitter.send(metadataMessage);
+            emitter.send(SseEmitter.event()
+                    .name("metadata")
+                    .data(Map.of("fromCache", true, "model", modelName)));
             emitter.complete();
             return;
         }
         
         // 获取知识库中的所有文档
-        List<Document> documents = documentRepository.findAll();
-        logger.info("从数据库获取到 {} 个文档", documents.size());
+        List<Document> relevantDocuments = vectorSearchService.searchDocuments(question);
+        logger.info("从向量检索获取到 {} 个相关文档", relevantDocuments.size());
+        
+        // 如果向量检索结果不足，补充获取知识库中的所有文档
+        if (relevantDocuments.size() < 3) {
+            List<Document> allDocuments = documentRepository.findAll();
+            logger.info("从数据库获取到 {} 个文档", allDocuments.size());
+            for (Document doc : allDocuments) {
+                if (!relevantDocuments.contains(doc)) {
+                    relevantDocuments.add(doc);
+                    if (relevantDocuments.size() >= 5) { // 限制最多5个文档
+                        break;
+                    }
+                }
+            }
+        }
         
         // 构建上下文
-        String context = documents.stream()
+        String context = relevantDocuments.stream()
                 .map(doc -> "标题: " + doc.getTitle() + "\n内容: " + doc.getContent())
                 .collect(Collectors.joining("\n\n"));
         
@@ -127,47 +161,53 @@ public class AiService {
                 "问题: " + question;
         logger.debug("构建的提示词: {}", prompt);
         
-        // 获取指定模型
-        logger.info("开始创建模型: {}", modelName);
-        ChatLanguageModel model = modelFactory.createModel(modelName);
-        logger.info("模型创建成功: {}", modelName);
+        // 获取指定流式模型
+        logger.info("开始创建流式模型: {}", modelName);
+        StreamingChatLanguageModel model = modelFactory.createStreamingModel(modelName);
+        logger.info("流式模型创建成功: {}", modelName);
         
-        // 调用模型生成答案
-        logger.info("开始调用模型生成答案");
-        String answer = model.generate(prompt);
-        logger.info("模型生成答案完成，答案长度: {}", answer.length());
+        // 使用流式API生成答案
+        logger.info("开始调用流式模型生成答案");
+        StringBuilder fullAnswer = new StringBuilder();
         
-        // 将答案存入缓存，有效期5分钟
-        redisTemplate.opsForValue().set(cacheKey, answer, 5, TimeUnit.MINUTES);
-        logger.debug("答案已存入缓存");
-        
-        // 逐个字符发送答案
-        StringBuilder currentAnswer = new StringBuilder();
-        for (int i = 0; i < answer.length(); i++) {
-            currentAnswer.append(answer.charAt(i));
-            String charToSend = String.valueOf(answer.charAt(i));
-            String sseMessage = "event: message\ndata: " + charToSend + "\n\n";
-            emitter.send(sseMessage);
-            try {
-                Thread.sleep(30); // 模拟打字效果
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
+        // 使用流式API生成答案
+        model.generate(prompt, new StreamingResponseHandler<AiMessage>() {
+            @Override
+            public void onNext(String token) {
+                try {
+                    fullAnswer.append(token);
+                    emitter.send(SseEmitter.event()
+                            .name("message")
+                            .data(token));
+                } catch (IOException e) {
+                    logger.error("发送流式数据失败", e);
+                }
             }
-        }
-        
-        String metadataMessage = "event: metadata\ndata: {\"fromCache\":false,\"model\":\"" + modelName + "\"}\n\n";
-        emitter.send(metadataMessage);
-        emitter.complete();
-        logger.info("流式请求处理完成");
-    }
-    
-    // 辅助方法：转义JSON字符串中的特殊字符
-    private String escapeJson(String text) {
-        return text.replace("\\", "\\\\")
-                  .replace("\"", "\\\"")
-                  .replace("\r", "\\r")
-                  .replace("\n", "\\n")
-                  .replace("\t", "\\t");
+            
+            @Override
+            public void onComplete(Response<AiMessage> response) {
+                try {
+                    // 将完整答案存入缓存，有效期5分钟
+                    redisTemplate.opsForValue().set(cacheKey, fullAnswer.toString(), 5, TimeUnit.MINUTES);
+                    logger.debug("答案已存入缓存");
+                    
+                    emitter.send(SseEmitter.event()
+                            .name("metadata")
+                            .data(Map.of("fromCache", false, "model", modelName)));
+                    emitter.complete();
+                    logger.info("流式请求处理完成");
+                } catch (IOException e) {
+                    logger.error("完成流式请求失败", e);
+                    emitter.completeWithError(e);
+                }
+            }
+            
+            @Override
+            public void onError(Throwable error) {
+                logger.error("流式模型生成答案出错", error);
+                emitter.completeWithError(error);
+            }
+        });
     }
 
     public void clearSessionCache(String sessionId) {

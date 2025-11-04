@@ -2,7 +2,7 @@ import axios from 'axios';
 
 // 创建axios实例
 const api = axios.create({
-  baseURL: 'http://localhost:8080',
+  baseURL: '/api',
   timeout: 10000,
   headers: {
     'Content-Type': 'application/json',
@@ -42,19 +42,25 @@ export const aiApi = {
     if (model) {
       payload.model = model;
     }
-    return api.post('/api/ai/ask', payload);
+    return api.post('/ai/ask', payload);
   },
   
   // 流式发送问题
-  askQuestionStream: (question: string, onMessage: (message: string) => void, onComplete: (fromCache: boolean, model?: string) => void, model?: string) => {
+  askQuestionStream: (
+    question: string, 
+    sessionId: string,
+    onMessage: (message: string) => void, 
+    onComplete: (fromCache: boolean, model?: string) => void, 
+    model?: string
+  ) => {
     return new Promise<void>((resolve, reject) => {
-      const payload: any = { question };
+      const payload: any = { question, sessionId };
       if (model) {
         payload.model = model;
       }
       
       // 首先发送POST请求启动流式响应
-      fetch('http://localhost:8080/api/ai/ask-stream', {
+      fetch('/api/ai/ask-stream', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -74,8 +80,6 @@ export const aiApi = {
         }
         
         let buffer = '';
-        let currentEventType = '';
-        let currentData = '';
         
         const processStream = () => {
           reader.read().then(({ done, value }) => {
@@ -87,39 +91,37 @@ export const aiApi = {
             
             const chunk = decoder.decode(value, { stream: true });
             buffer += chunk;
+            
+            // 按行处理
             const lines = buffer.split('\n');
             buffer = lines.pop() || ''; // 保留最后一个不完整的行
             
+            let currentEvent = '';
+            let currentData = '';
+            
             for (const line of lines) {
-              if (line.trim()) {
-                try {
-                  // 处理SSE格式，每行前面可能有"data:"前缀
-                  let actualLine = line;
-                  if (line.startsWith('data:')) {
-                    actualLine = line.substring(5).trim();
-                  }
-                  
-                  // 处理标准SSE格式
-                  if (actualLine.startsWith('event: ')) {
-                    currentEventType = actualLine.substring(7).trim();
-                  } else if (actualLine.startsWith('data: ')) {
-                    currentData = actualLine.substring(6).trim();
-                    
-                    if (currentEventType === 'message') {
-                      onMessage(currentData);
-                    } else if (currentEventType === 'metadata') {
+              if (line.startsWith('event:')) {
+                currentEvent = line.substring(6).trim();
+              } else if (line.startsWith('data:')) {
+                currentData = line.substring(5).trim();
+              } else if (line === '') {
+                // 空行表示一个事件结束
+                if (currentEvent && currentData) {
+                  if (currentEvent === 'message') {
+                    onMessage(currentData);
+                  } else if (currentEvent === 'metadata') {
+                    try {
                       const parsed = JSON.parse(currentData);
                       onComplete(parsed.fromCache, parsed.model);
                       resolve();
                       return;
+                    } catch (e) {
+                      console.error('解析metadata错误:', e, currentData);
                     }
-                    
-                    // 重置事件类型和数据
-                    currentEventType = '';
-                    currentData = '';
                   }
-                } catch (e) {
-                  console.error('解析流数据错误:', e);
+                  // 重置
+                  currentEvent = '';
+                  currentData = '';
                 }
               }
             }
@@ -142,12 +144,12 @@ export const aiApi = {
   
   // 获取可用模型列表
   getAvailableModels: () => {
-    return api.get('/api/ai/models');
+    return api.get('/ai/models');
   },
   
   // 清除缓存
   clearCache: () => {
-    return api.post('/api/ai/clear-cache');
+    return api.post('/ai/clear-cache');
   }
 };
 
@@ -155,22 +157,22 @@ export const aiApi = {
 export const documentApi = {
   // 获取所有文档
   getAllDocuments: (params?: { page?: number; size?: number; sort?: string; direction?: string }) => {
-    return api.get('/api/documents', { params });
+    return api.get('/documents', { params });
   },
   
   // 添加文档
   addDocument: (document: { title: string; content: string }) => {
-    return api.post('/api/documents', document);
+    return api.post('/documents', document);
   },
   
   // 更新文档
   updateDocument: (id: number, document: { title: string; content: string }) => {
-    return api.put(`/api/documents/${id}`, document);
+    return api.put(`/documents/${id}`, document);
   },
   
   // 删除文档
   deleteDocument: (id: number) => {
-    return api.delete(`/api/documents/${id}`);
+    return api.delete(`/documents/${id}`);
   },
   
   // 上传并解析文件
@@ -178,7 +180,7 @@ export const documentApi = {
     const formData = new FormData();
     formData.append('file', file);
     
-    return api.post('/api/files/upload', formData, {
+    return api.post('/files/upload', formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
@@ -190,7 +192,7 @@ export const documentApi = {
     const formData = new FormData();
     formData.append('file', file);
     
-    return api.post('/api/files/check-type', formData, {
+    return api.post('/files/check-type', formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
@@ -199,91 +201,91 @@ export const documentApi = {
   
   // 获取支持的文件类型
   getSupportedFileTypes: () => {
-    return api.get('/api/documents/supported-types');
+    return api.get('/documents/supported-types');
   },
   
   // 按标题搜索文档
   searchByTitle: (title: string) => {
-    return api.get('/api/documents/search/title', { params: { title } });
+    return api.get('/documents/search/title', { params: { title } });
   },
   
   // 按内容搜索文档
   searchByContent: (content: string) => {
-    return api.get('/api/documents/search/content', { params: { content } });
+    return api.get('/documents/search/content', { params: { content } });
   },
   
   // 获取文档当前版本号
   getCurrentVersion: (documentId: number) => {
-    return api.get(`/api/documents/${documentId}/current-version`);
+    return api.get(`/documents/${documentId}/current-version`);
   },
   
   // 获取文档版本列表
   getDocumentVersions: (documentId: number) => {
-    return api.get(`/api/documents/${documentId}/versions`);
+    return api.get(`/documents/${documentId}/versions`);
   },
   
   // 创建文档新版本
   createDocumentVersion: (documentId: number, data: { changeSummary: string; createdBy: string }) => {
-    return api.post(`/api/documents/${documentId}/versions`, null, { params: data });
+    return api.post(`/documents/${documentId}/versions`, null, { params: data });
   },
   
   // 恢复到指定版本
   revertToVersion: (documentId: number, versionNumber: number, data: { createdBy: string }) => {
-    return api.post(`/api/documents/${documentId}/versions/${versionNumber}/revert`, null, { params: data });
+    return api.post(`/documents/${documentId}/versions/${versionNumber}/revert`, null, { params: data });
   },
   
   // 比较两个版本
   compareVersions: (documentId: number, versionNumber1: number, versionNumber2: number) => {
-    return api.get(`/api/documents/${documentId}/versions/compare`, {
+    return api.get(`/documents/${documentId}/versions/compare`, {
       params: { versionNumber1, versionNumber2 }
     });
   },
 
   // 获取所有分类
   getAllCategories: () => {
-    return api.get('/api/categories');
+    return api.get('/categories');
   },
 
   // 获取所有标签
   getAllTags: () => {
-    return api.get('/api/tags');
+    return api.get('/tags');
   },
 
   // 创建文档并设置分类和标签
   createDocumentWithCategoriesAndTags: (data: { title: string; content: string; categoryIds?: number[]; tagIds?: number[] }) => {
-    return api.post('/api/documents/with-categories-tags', data);
+    return api.post('/documents/with-categories-tags', data);
   },
 
   // 设置文档的分类和标签
   setDocumentCategoriesAndTags: (documentId: number, data: { categoryIds?: number[]; tagIds?: number[] }) => {
-    return api.post(`/api/documents/${documentId}/categories-tags`, data);
+    return api.post(`/documents/${documentId}/categories-tags`, data);
   },
 
   // 获取文档的分类名称列表
   getDocumentCategoryNames: (documentId: number) => {
-    return api.get(`/api/documents/${documentId}/category-names`);
+    return api.get(`/documents/${documentId}/category-names`);
   },
 
   // 获取文档的标签名称列表
   getDocumentTagNames: (documentId: number) => {
-    return api.get(`/api/documents/${documentId}/tag-names`);
+    return api.get(`/documents/${documentId}/tag-names`);
   },
 
   // 根据分类ID查找文档
   getDocumentsByCategories: (categoryIds: number[]) => {
-    return api.get('/api/documents/categories', { params: { categoryIds: categoryIds.join(',') } });
+    return api.get('/documents/categories', { params: { categoryIds: categoryIds.join(',') } });
   },
 
   // 根据标签ID查找文档
   getDocumentsByTags: (tagIds: number[]) => {
-    return api.get('/api/documents/tags', { params: { tagIds: tagIds.join(',') } });
+    return api.get('/documents/tags', { params: { tagIds: tagIds.join(',') } });
   },
 
   // 高级搜索：根据标题、内容、分类和标签进行搜索
   advancedSearch: (params: {
     keyword?: string;
-    category?: string;
-    tags?: string[];
+    categoryIds?: string;
+    tagIds?: string;
     fileType?: string;
     startDate?: string;
     endDate?: string;
@@ -298,8 +300,22 @@ export const documentApi = {
       searchParams.title = params.keyword;
       searchParams.content = params.keyword;
     }
-    // 注意：目前后端不支持按分类名称和标签名称搜索，需要先获取ID
-    // 这里暂时不实现分类和标签的搜索，后续可以改进
+    
+    // 处理分类ID
+    if (params.categoryIds) {
+      searchParams.categoryIds = params.categoryIds;
+    }
+    
+    // 处理标签ID
+    if (params.tagIds) {
+      searchParams.tagIds = params.tagIds;
+    }
+    
+    // 处理文件类型
+    if (params.fileType) {
+      searchParams.fileType = params.fileType;
+    }
+    
     if (params.startDate) searchParams.startDate = params.startDate;
     if (params.endDate) searchParams.endDate = params.endDate;
     if (params.page !== undefined) searchParams.page = params.page;
@@ -307,7 +323,53 @@ export const documentApi = {
     if (params.sort) searchParams.sort = params.sort;
     if (params.direction) searchParams.direction = params.direction;
 
-    return api.get('/api/documents/advanced-search', { params: searchParams });
+    return api.get('/documents/advanced-search', { params: searchParams });
+  }
+};
+
+// 向量检索相关API
+export const vectorSearchApi = {
+  // 向量检索文档
+  searchDocuments: (query: string, maxResults?: number, minScore?: number) => {
+    const params: any = { query };
+    if (maxResults !== undefined) params.maxResults = maxResults;
+    if (minScore !== undefined) params.minScore = minScore;
+    
+    return api.get('/vector-search/documents', { params });
+  },
+  
+  // 分页向量检索文档
+  searchDocumentsPage: (query: string, page?: number, size?: number, sort?: string, direction?: string) => {
+    const params: any = { query };
+    if (page !== undefined) params.page = page;
+    if (size !== undefined) params.size = size;
+    if (sort !== undefined) params.sort = sort;
+    if (direction !== undefined) params.direction = direction;
+    
+    return api.get('/vector-search/documents/page', { params });
+  },
+  
+  // 混合检索文档
+  hybridSearch: (query: string, maxResults?: number, vectorWeight?: number, keywordWeight?: number) => {
+    const params: any = { query };
+    if (maxResults !== undefined) params.maxResults = maxResults;
+    if (vectorWeight !== undefined) params.vectorWeight = vectorWeight;
+    if (keywordWeight !== undefined) params.keywordWeight = keywordWeight;
+    
+    return api.get('/vector-search/documents/hybrid', { params });
+  },
+  
+  // 获取文档的相关段落
+  getRelevantSegments: (documentId: number, query: string, maxSegments?: number) => {
+    const params: any = { query };
+    if (maxSegments !== undefined) params.maxSegments = maxSegments;
+    
+    return api.get(`/vector-search/documents/${documentId}/segments`, { params });
+  },
+  
+  // 获取向量检索统计信息
+  getStats: () => {
+    return api.get('/vector-search/stats');
   }
 };
 
