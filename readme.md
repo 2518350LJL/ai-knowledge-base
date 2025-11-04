@@ -71,7 +71,6 @@
 
 | 模型 | 配置 | 备注 |
 | --- | --- | --- |
-| OpenAI | `open-ai` | 默认模型 |
 | 通义千问 | `dashscope` | 阿里云大模型 |
 | DeepSeek | `deepseek` | 深度求索大模型 |
 | Kimi | `kimi` | 月之暗面大模型 |
@@ -304,7 +303,7 @@ docker compose up -d
 
 ## 📞 联系方式 & 贡献
 
-- 项目地址（Gitee）：`https://gitee.com/lijinglin/ai-knowledge-base`
+- 项目地址（Gitee）：`https://gitee.com/li-jinglin251/todo-full-stack-try`
 - 提交 PR → 自动 CI → 镜像构建 → K8s 滚动发布
 - Issue 模板：Bug/Feature/Question 已内置
 

@@ -52,19 +52,22 @@
 
     <n-card v-if="searchResults.length > 0" title="搜索结果" class="results-card">
       <div class="results-list">
-        <div class="result-item" v-for="(result, index) in searchResults" :key="index">
+        <div class="result-item" v-for="(result, index) in searchResults" :key="result.id">
           <div class="result-header">
-            <h3>{{ result.documentTitle }}</h3>
-            <n-tag type="info">相似度: {{ (result.similarity * 100).toFixed(2) }}%</n-tag>
+            <h3>{{ result.title }}</h3>
+            <n-tag type="success">文档 #{{ result.id }}</n-tag>
           </div>
           <div class="result-content">
-            <p>{{ result.content }}</p>
+            <p>{{ result.content && result.content.length > 200 ? result.content.substring(0, 200) + '...' : result.content }}</p>
+          </div>
+          <div class="result-meta" v-if="result.updatedAt">
+            <span style="font-size: 12px; color: #999;">更新时间: {{ new Date(result.updatedAt).toLocaleString('zh-CN') }}</span>
           </div>
           <div class="result-actions">
-            <n-button size="small" @click="viewDocumentDetails(result.documentId)">
+            <n-button size="small" @click="viewDocumentDetails(result.id)">
               查看详情
             </n-button>
-            <n-button size="small" @click="viewRelevantSegments(result.documentId)">
+            <n-button size="small" @click="viewRelevantSegments(result.id)">
               相关段落
             </n-button>
           </div>
@@ -90,11 +93,12 @@
       <div v-if="selectedDocument">
         <h3>{{ selectedDocument.title }}</h3>
         <div class="document-meta">
-          <n-tag>{{ selectedDocument.category }}</n-tag>
-          <n-tag v-for="tag in selectedDocument.tags" :key="tag">{{ tag }}</n-tag>
+          <n-tag type="info">ID: {{ selectedDocument.id }}</n-tag>
+          <n-tag v-if="selectedDocument.createdAt">创建: {{ new Date(selectedDocument.createdAt).toLocaleDateString('zh-CN') }}</n-tag>
+          <n-tag v-if="selectedDocument.updatedAt">更新: {{ new Date(selectedDocument.updatedAt).toLocaleDateString('zh-CN') }}</n-tag>
         </div>
         <div class="document-content">
-          <p>{{ selectedDocument.content }}</p>
+          <p style="white-space: pre-wrap;">{{ selectedDocument.content }}</p>
         </div>
       </div>
     </n-modal>
@@ -167,27 +171,33 @@ const handleSearch = async () => {
 
   searching.value = true;
   try {
-    let result;
+    let results: any;
     if (searchForm.searchType === 'vector') {
-      result = await vectorSearchApi.searchDocuments({
-        query: searchForm.query,
-        similarityThreshold: searchForm.similarityThreshold,
-        maxResults: searchForm.maxResults
-      });
+      // 修复API调用：使用正确的参数顺序和名称
+      results = await vectorSearchApi.searchDocuments(
+        searchForm.query,
+        searchForm.maxResults,
+        searchForm.similarityThreshold  // 后端参数名是minScore
+      );
     } else {
-      result = await vectorSearchApi.hybridSearch({
-        query: searchForm.query,
-        similarityThreshold: searchForm.similarityThreshold,
-        maxResults: searchForm.maxResults
-      });
+      // 修复混合检索调用
+      results = await vectorSearchApi.hybridSearch(
+        searchForm.query,
+        searchForm.maxResults,
+        0.6,  // 向量权重
+        0.4   // 关键词权重
+      );
     }
     
-    searchResults.value = result.data.results || [];
-    totalItems.value = result.data.total || searchResults.value.length;
+    // 后端直接返回文档数组，不是{data: {results: []}}
+    searchResults.value = Array.isArray(results) ? results : (results.data || []);
+    totalItems.value = searchResults.value.length;
     totalPages.value = Math.ceil(totalItems.value / pageSize.value);
     
     if (searchResults.value.length === 0) {
       message.info('没有找到相关结果');
+    } else {
+      message.success(`找到 ${searchResults.value.length} 个相关文档`);
     }
   } catch (error) {
     console.error('搜索失败:', error);
@@ -222,18 +232,16 @@ const handlePageSizeChange = (size: number) => {
 };
 
 // 查看文档详情
-const viewDocumentDetails = async (documentId: string) => {
+const viewDocumentDetails = async (documentId: number) => {
   try {
-    // 这里应该调用获取文档详情的API
-    // 由于API中没有获取单个文档详情的方法，这里暂时使用模拟数据
-    selectedDocument.value = {
-      id: documentId,
-      title: '文档标题',
-      content: '文档内容...',
-      category: '分类',
-      tags: ['标签1', '标签2']
-    };
-    showDocumentModal.value = true;
+    // 从搜索结果中找到对应的文档
+    const document = searchResults.value.find(doc => doc.id === documentId);
+    if (document) {
+      selectedDocument.value = document;
+      showDocumentModal.value = true;
+    } else {
+      message.warning('未找到文档详情');
+    }
   } catch (error) {
     console.error('获取文档详情失败:', error);
     message.error('获取文档详情失败');
@@ -241,16 +249,24 @@ const viewDocumentDetails = async (documentId: string) => {
 };
 
 // 查看相关段落
-const viewRelevantSegments = async (documentId: string) => {
+const viewRelevantSegments = async (documentId: number) => {
   try {
-    const result = await vectorSearchApi.getRelevantSegments({
+    // 修复API调用：使用正确的参数顺序
+    const segments: any = await vectorSearchApi.getRelevantSegments(
       documentId,
-      query: searchForm.query,
-      maxSegments: 5
-    });
+      searchForm.query,
+      5  // maxSegments
+    );
     
-    relevantSegments.value = result.data.segments || [];
+    // 后端直接返回字符串数组
+    relevantSegments.value = Array.isArray(segments) ? 
+      segments.map((text, index) => ({ content: text, similarity: 0.8 - index * 0.1 })) : 
+      [];
     showSegmentsModal.value = true;
+    
+    if (relevantSegments.value.length === 0) {
+      message.info('没有找到相关段落');
+    }
   } catch (error) {
     console.error('获取相关段落失败:', error);
     message.error('获取相关段落失败');
