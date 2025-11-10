@@ -80,11 +80,22 @@ export const aiApi = {
         }
         
         let buffer = '';
+        let lastUpdateTime = Date.now();
+        const MIN_BATCH_INTERVAL = 50;  // 最少1个更新，踦不每个正文都更新DOM
+        let pendingMessage = '';
         
         const processStream = () => {
           reader.read().then(({ done, value }) => {
             if (done) {
-              onComplete(false);
+              // 处理缓冲区中剩余的数据
+              if (buffer.trim()) {
+                processEvent(buffer);
+              }
+              // 发送最后残余的文本
+              if (pendingMessage) {
+                onMessage(pendingMessage);
+                pendingMessage = '';
+              }
               resolve();
               return;
             }
@@ -92,38 +103,25 @@ export const aiApi = {
             const chunk = decoder.decode(value, { stream: true });
             buffer += chunk;
             
-            // 按行处理
-            const lines = buffer.split('\n');
-            buffer = lines.pop() || ''; // 保留最后一个不完整的行
+            // 按"\n\n"（事件分隔符）分割事件
+            const events = buffer.split('\n\n');
             
-            let currentEvent = '';
-            let currentData = '';
+            // 保留最后一个不完整的事件
+            buffer = events.pop() || '';
             
-            for (const line of lines) {
-              if (line.startsWith('event:')) {
-                currentEvent = line.substring(6).trim();
-              } else if (line.startsWith('data:')) {
-                currentData = line.substring(5).trim();
-              } else if (line === '') {
-                // 空行表示一个事件结束
-                if (currentEvent && currentData) {
-                  if (currentEvent === 'message') {
-                    onMessage(currentData);
-                  } else if (currentEvent === 'metadata') {
-                    try {
-                      const parsed = JSON.parse(currentData);
-                      onComplete(parsed.fromCache, parsed.model);
-                      resolve();
-                      return;
-                    } catch (e) {
-                      console.error('解析metadata错误:', e, currentData);
-                    }
-                  }
-                  // 重置
-                  currentEvent = '';
-                  currentData = '';
-                }
+            // 处理完整的事件
+            for (const event of events) {
+              if (event.trim()) {
+                processEvent(event);
               }
+            }
+            
+            // 优化：不是每个token都更新DOM，而是每50ms更新一次
+            const now = Date.now();
+            if (now - lastUpdateTime > MIN_BATCH_INTERVAL && pendingMessage) {
+              onMessage(pendingMessage);
+              pendingMessage = '';
+              lastUpdateTime = now;
             }
             
             processStream();
@@ -131,6 +129,36 @@ export const aiApi = {
             console.error('读取流错误:', error);
             reject(error);
           });
+        };
+        
+        // 处理单个 SSE 事件
+        const processEvent = (eventText: string) => {
+          const lines = eventText.trim().split('\n');
+          let currentEvent = '';
+          let currentData = '';
+          
+          for (const line of lines) {
+            if (line.startsWith('event:')) {
+              currentEvent = line.substring(6).trim();
+            } else if (line.startsWith('data:')) {
+              currentData = line.substring(5).trim();
+            }
+          }
+          
+          if (currentEvent && currentData) {
+            if (currentEvent === 'message') {
+              // 缓冲收集，不是需需实时更新
+              pendingMessage += currentData;
+            } else if (currentEvent === 'metadata') {
+              try {
+                // 元数据，立即传给爸组件
+                const parsed = JSON.parse(currentData);
+                onComplete(parsed.fromCache, parsed.model);
+              } catch (e) {
+                console.error('解析metadata错误:', e, currentData);
+              }
+            }
+          }
         };
         
         processStream();

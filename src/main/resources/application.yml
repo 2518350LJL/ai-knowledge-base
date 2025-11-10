@@ -90,3 +90,10 @@ langchain4j:
   ollama:
     baseUrl: http://localhost:11434
     modelName: qwen2:7b
+  
+  # 会话记忆配置（轻量级）
+  conversation:
+    max-turns: 5
+    max-context-tokens: 2000
+    session-ttl-minutes: 15
+    enable-persistence: false

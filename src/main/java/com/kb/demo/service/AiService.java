@@ -2,6 +2,7 @@ package com.kb.demo.service;
 
 import com.kb.demo.config.ModelConfig;
 import com.kb.demo.entity.Document;
+import com.kb.demo.entity.SessionMessage;
 import com.kb.demo.repository.DocumentRepository;
 import dev.langchain4j.data.message.AiMessage;
 import dev.langchain4j.model.chat.ChatLanguageModel;
@@ -20,6 +21,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
+import java.util.HashMap;
 
 /**
  * AI服务类
@@ -45,6 +47,9 @@ public class AiService {
     
     @Autowired
     private VectorSearchService vectorSearchService;
+    
+    @Autowired
+    private ChatMemoryStore chatMemoryStore;
 
     public Map<String, Object> askQuestion(String question, String sessionId) {
         return askQuestion(question, sessionId, modelConfig.getDefaultModel());
@@ -136,29 +141,18 @@ public class AiService {
         List<Document> relevantDocuments = vectorSearchService.searchDocuments(question);
         logger.info("从向量检索获取到 {} 个相关文档", relevantDocuments.size());
         
-        // 如果向量检索结果不足，补充获取知识库中的所有文档
-        if (relevantDocuments.size() < 3) {
-            List<Document> allDocuments = documentRepository.findAll();
-            logger.info("从数据库获取到 {} 个文档", allDocuments.size());
-            for (Document doc : allDocuments) {
-                if (!relevantDocuments.contains(doc)) {
-                    relevantDocuments.add(doc);
-                    if (relevantDocuments.size() >= 5) { // 限制最多5个文档
-                        break;
-                    }
-                }
-            }
+        // 改进逆辑：只有当有质量良好的检索结果时，才使用它们
+        if (relevantDocuments.isEmpty()) {
+            // 如果没有检索结果，也不使用所有文档，这样模型会更严格的恰应约束
+            logger.info("向量检索没有找到相关文档，使用空知识库教模式回答");
         }
         
-        // 构建上下文
-        String context = relevantDocuments.stream()
-                .map(doc -> "标题: " + doc.getTitle() + "\n内容: " + doc.getContent())
-                .collect(Collectors.joining("\n\n"));
+        // 获取会话的最近对话历史（最近3轮）
+        List<SessionMessage> recentHistory = chatMemoryStore.getRecentContext(sessionId);
+        logger.info("从会话记忆获取到 {} 条消息", recentHistory.size());
         
-        // 构建提示词
-        String prompt = "请根据以下知识库内容回答问题。如果知识库中没有相关信息，请基于你的知识回答。\n\n" +
-                "知识库内容:\n" + context + "\n\n" +
-                "问题: " + question;
+        // 构建增强的提示词（包含对话历史）
+        String prompt = buildEnhancedPrompt(question, recentHistory, relevantDocuments);
         logger.debug("构建的提示词: {}", prompt);
         
         // 获取指定流式模型
@@ -169,6 +163,8 @@ public class AiService {
         // 使用流式API生成答案
         logger.info("开始调用流式模型生成答案");
         StringBuilder fullAnswer = new StringBuilder();
+        StringBuilder tokenBuffer = new StringBuilder();  // 缓冲器不是每个 token 都发送
+        final int BUFFER_SIZE = 20;  // 每收集 20 个 token 发送一次
         
         // 使用流式API生成答案
         model.generate(prompt, new StreamingResponseHandler<AiMessage>() {
@@ -176,9 +172,16 @@ public class AiService {
             public void onNext(String token) {
                 try {
                     fullAnswer.append(token);
-                    emitter.send(SseEmitter.event()
-                            .name("message")
-                            .data(token));
+                    tokenBuffer.append(token);
+                    
+                    // 当缓冲区达到一定大小时，发送数据
+                    if (tokenBuffer.length() >= BUFFER_SIZE) {
+                        String bufferedData = tokenBuffer.toString();
+                        tokenBuffer.setLength(0);  // 清空下一次的缓冲
+                        emitter.send(SseEmitter.event()
+                                .name("message")
+                                .data(bufferedData));
+                    }
                 } catch (IOException e) {
                     logger.error("发送流式数据失败", e);
                 }
@@ -187,9 +190,24 @@ public class AiService {
             @Override
             public void onComplete(Response<AiMessage> response) {
                 try {
+                    String answer = fullAnswer.toString();
+                    
+                    // 发送扥冲区中的改余数据
+                    if (tokenBuffer.length() > 0) {
+                        emitter.send(SseEmitter.event()
+                                .name("message")
+                                .data(tokenBuffer.toString()));
+                        tokenBuffer.setLength(0);
+                    }
+                    
                     // 将完整答案存入缓存，有效期5分钟
-                    redisTemplate.opsForValue().set(cacheKey, fullAnswer.toString(), 5, TimeUnit.MINUTES);
+                    redisTemplate.opsForValue().set(cacheKey, answer, 5, TimeUnit.MINUTES);
                     logger.debug("答案已存入缓存");
+                    
+                    // 保存用户问题和AI回答到会话记忆
+                    chatMemoryStore.addMessage(sessionId, new SessionMessage("user", question));
+                    chatMemoryStore.addMessage(sessionId, new SessionMessage("assistant", answer));
+                    logger.info("会话记忆已保存: sessionId={}", sessionId);
                     
                     emitter.send(SseEmitter.event()
                             .name("metadata")
@@ -214,6 +232,10 @@ public class AiService {
         // 清除会话相关的所有缓存
         String pattern = "ai:answer:" + sessionId + ":*";
         redisTemplate.delete(redisTemplate.keys(pattern));
+        
+        // 清除会话记忆
+        chatMemoryStore.clear(sessionId);
+        logger.info("会话缓存和记忆已清除: sessionId={}", sessionId);
     }
     
     public void clearAllCache() {
@@ -222,11 +244,98 @@ public class AiService {
         redisTemplate.delete(redisTemplate.keys(pattern));
     }
     
+    /**
+     * 构建增强的提示词（包含对话历史）- 改进版本，更强的约束
+     */
+    private String buildEnhancedPrompt(
+        String question,
+        List<SessionMessage> recentHistory,
+        List<Document> documents
+    ) {
+        StringBuilder sb = new StringBuilder();
+        
+        // 系统提示 - 更强的角色定义和约束
+        sb.append("你是一个专业的知识库问答助手。你的职责是根据提供的知识库内容来回答用户的问题。\n");
+        sb.append("重要约束:\n");
+        sb.append("1. 如果知识库中没有相关信息来回答用户的问题，你必须明确告诉用户'抱歉，我的知识库中没有相关信息，无法回答这个问题'\n");
+        sb.append("2. 所有回答都必须基于提供的知识库内容，不能添加知识库外的信息\n");
+        sb.append("3. 如果用户问关于你自身的问题（如'你是谁'、'你能做什么'），你应该回答'我是一个知识库问答助手，我可以根据我的知识库为您解答相关问题'\n");
+        sb.append("4. 如果知识库内容和问题关联度低（相似度<0.7），应该拒绝回答\n");
+        sb.append("\n");
+        
+        // 添加对话历史（如果存在）
+        if (!recentHistory.isEmpty()) {
+            sb.append("【对话历史】\n");
+            for (SessionMessage msg : recentHistory) {
+                if ("user".equalsIgnoreCase(msg.getRole())) {
+                    sb.append("用户：").append(msg.getContent()).append("\n\n");
+                } else {
+                    sb.append("助手：").append(msg.getContent()).append("\n\n");
+                }
+            }
+        }
+        
+        // 添加知识库内容 - 仅包含相关性高的内容
+        if (!documents.isEmpty()) {
+            sb.append("【相关知识库信息】\n");
+            for (int i = 0; i < documents.size(); i++) {
+                Document doc = documents.get(i);
+                sb.append("[").append(i + 1).append("] 标题：").append(doc.getTitle()).append("\n")
+                  .append("内容摘要：").append(truncateContent(doc.getContent(), 200)).append("\n\n");
+            }
+        } else {
+            sb.append("【相关知识库信息】\n");
+            sb.append("暂无相关知识库内容\n\n");
+        }
+        
+        // 当前问题
+        sb.append("【当前问题】\n")
+          .append(question).append("\n\n");
+        
+        // 指引 - 更严格的指示
+        sb.append("请仔细分析问题和知识库内容的关联性。");
+        sb.append("如果知识库中没有足够的信息来回答这个问题，请拒绝回答并解释原因。");
+        sb.append("始终遵守以上约束。");
+        
+        return sb.toString();
+    }
+    
+    /**
+     * 截断内容，保留前N个字符
+     */
+    private String truncateContent(String content, int maxLength) {
+        if (content.length() > maxLength) {
+            return content.substring(0, maxLength) + "...";
+        }
+        return content;
+    }
+    
     // 获取可用的模型列表
     public Map<String, Object> getAvailableModels() {
         return Map.of(
             "models", List.of("qwen", "deepseek", "kimi", "ollama"),
             "default", modelConfig.getDefaultModel()
         );
+    }
+    
+    /**
+     * 获取会话信息
+     */
+    public Map<String, Object> getSessionInfo(String sessionId) {
+        Map<String, Object> sessionInfo = new HashMap<>();
+        sessionInfo.put("sessionId", sessionId);
+        sessionInfo.put("exists", chatMemoryStore.sessionExists(sessionId));
+        
+        if (chatMemoryStore.sessionExists(sessionId)) {
+            List<SessionMessage> messages = chatMemoryStore.getMessages(sessionId);
+            Map<String, Object> metadata = chatMemoryStore.getMetadata(sessionId);
+            
+            sessionInfo.put("messageCount", messages.size());
+            sessionInfo.put("turns", messages.size() / 2);
+            sessionInfo.put("metadata", metadata);
+            sessionInfo.put("messages", messages);
+        }
+        
+        return sessionInfo;
     }
 }

@@ -83,4 +83,10 @@ public class AiController {
         // 获取可用的模型列表
         return aiService.getAvailableModels();
     }
+    
+    @GetMapping("/session/{sessionId}")
+    public Map<String, Object> getSessionInfo(@PathVariable String sessionId) {
+        // 获取会话信息
+        return aiService.getSessionInfo(sessionId);
+    }
 }

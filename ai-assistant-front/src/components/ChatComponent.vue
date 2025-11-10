@@ -78,6 +78,7 @@ const messagesContainer = ref<HTMLElement>();
 const selectedModel = ref('deepseek');
 const modelOptions = ref<ModelOption[]>([]);
 const sessionId = ref(`session-${Date.now()}`); // 生成会话ID
+const messageUpdateScheduler = ref<ReturnType<typeof setTimeout> | null>(null); // 消息更新调度器
 
 // 获取可用模型列表
 const fetchAvailableModels = async () => {
@@ -132,7 +133,7 @@ const sendMessage = async () => {
     await aiApi.askQuestionStream(
       question,
       sessionId.value, // 传递sessionId
-      // 处理流式消息
+      // 处理流式消息 - 使用debounce减少DOM更新
       (message: string) => {
         // 更新最后一条助手消息
         const lastMessage = messages.value[messages.value.length - 1];
@@ -141,13 +142,22 @@ const sendMessage = async () => {
           if (message && message.trim()) {
             lastMessage.content += message;
             
-            // 强制触发Vue的响应式更新
-            messages.value = [...messages.value];
+            // 优化：使用debounce免得频繁更新
+            if (messageUpdateScheduler.value) {
+              clearTimeout(messageUpdateScheduler.value);
+            }
             
-            // 滚动到底部以显示新内容
-            nextTick(() => {
-              scrollToBottom();
-            });
+            messageUpdateScheduler.value = setTimeout(() => {
+              // 批量更新Vue响应式数据
+              messages.value = [...messages.value];
+              
+              // 滚动到下部以显示新内容
+              nextTick(() => {
+                scrollToBottom();
+              });
+              
+              messageUpdateScheduler.value = null;
+            }, 50); // 50ms批量更新一次以降低DOM更新频率
           }
         }
       },
@@ -163,9 +173,15 @@ const sendMessage = async () => {
     );
   } catch (error) {
     message.error('发送消息失败，请重试');
-    // 移除空的助手消息
+    // 无法移除空的助手消息
     messages.value.pop();
     loading.value = false;
+    
+    // 清空消息更新调度器
+    if (messageUpdateScheduler.value) {
+      clearTimeout(messageUpdateScheduler.value);
+      messageUpdateScheduler.value = null;
+    }
   }
 };
 
