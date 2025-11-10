@@ -150,7 +150,8 @@ public class DocumentController {
             return ResponseEntity.notFound().build();
         }
         
-        documentService.deleteDocument(id);
+        // 使用完整删除方法，清理所有相关数据（MySQL 和 Redis）
+        documentService.deleteDocumentWithRelatedData(id);
         return ResponseEntity.noContent().build();
     }
     

@@ -50,6 +50,12 @@ public class AiService {
     
     @Autowired
     private ChatMemoryStore chatMemoryStore;
+    
+    @Autowired
+    private ResponseEvaluationService responseEvaluationService;
+    
+    @Autowired
+    private AnalyticsService analyticsService;
 
     public Map<String, Object> askQuestion(String question, String sessionId) {
         return askQuestion(question, sessionId, modelConfig.getDefaultModel());
@@ -118,6 +124,8 @@ public class AiService {
         String cachedAnswer = redisTemplate.opsForValue().get(cacheKey);
         if (cachedAnswer != null) {
             logger.info("从缓存获取答案");
+            // 记录缓存命中
+            analyticsService.recordCacheHit();
             // 如果有缓存，逐个字符发送
             for (int i = 0; i < cachedAnswer.length(); i++) {
                 String charToSend = String.valueOf(cachedAnswer.charAt(i));
@@ -136,6 +144,9 @@ public class AiService {
             emitter.complete();
             return;
         }
+        
+        // 记录缓存未命中
+        analyticsService.recordCacheMiss();
         
         // 获取知识库中的所有文档
         List<Document> relevantDocuments = vectorSearchService.searchDocuments(question);
@@ -162,6 +173,7 @@ public class AiService {
         
         // 使用流式API生成答案
         logger.info("开始调用流式模型生成答案");
+        final long startTime = System.currentTimeMillis();  // 记录开始时间
         StringBuilder fullAnswer = new StringBuilder();
         StringBuilder tokenBuffer = new StringBuilder();  // 缓冲器不是每个 token 都发送
         final int BUFFER_SIZE = 20;  // 每收集 20 个 token 发送一次
@@ -191,8 +203,10 @@ public class AiService {
             public void onComplete(Response<AiMessage> response) {
                 try {
                     String answer = fullAnswer.toString();
+                    long endTime = System.currentTimeMillis();
+                    long responseTime = endTime - startTime;  // 计算响应时间（毫秒）
                     
-                    // 发送扥冲区中的改余数据
+                    // 发送缓冲区中的剩余数据
                     if (tokenBuffer.length() > 0) {
                         emitter.send(SseEmitter.event()
                                 .name("message")
@@ -208,6 +222,37 @@ public class AiService {
                     chatMemoryStore.addMessage(sessionId, new SessionMessage("user", question));
                     chatMemoryStore.addMessage(sessionId, new SessionMessage("assistant", answer));
                     logger.info("会话记忆已保存: sessionId={}", sessionId);
+                    
+                    // 评估问答质量（异步，不阻塞响应）
+                    try {
+                        com.kb.demo.entity.AnswerEvaluation evaluation = responseEvaluationService.evaluateAnswer(
+                            sessionId,
+                            question,
+                            answer,
+                            modelName,
+                            responseTime,  // 传入计算后的响应时间
+                            relevantDocuments.size()   // 检索到的文档数
+                        );
+                        
+                        // 将评分信息发送给前端
+                        Map<String, Object> evaluationData = new HashMap<>();
+                        evaluationData.put("evaluationId", evaluation.getId());
+                        evaluationData.put("relevanceScore", evaluation.getRelevanceScore());
+                        evaluationData.put("completenessScore", evaluation.getCompletenessScore());
+                        evaluationData.put("hallucinationScore", evaluation.getHallucination());
+                        evaluationData.put("overallScore", evaluation.getOverallScore());
+                        evaluationData.put("level", evaluation.getEvaluationLevel().getDescription());
+                        
+                        emitter.send(SseEmitter.event()
+                                .name("evaluation")
+                                .data(evaluationData));
+                        
+                        logger.info("评估信息已发送: 综合评分={}, 响应时间={}ms", 
+                                evaluation.getOverallScore(), responseTime);
+                    } catch (Exception e) {
+                        logger.error("评估问答质量失败", e);
+                        // 评估失败不影响主流程
+                    }
                     
                     emitter.send(SseEmitter.event()
                             .name("metadata")
@@ -257,10 +302,10 @@ public class AiService {
         // 系统提示 - 更强的角色定义和约束
         sb.append("你是一个专业的知识库问答助手。你的职责是根据提供的知识库内容来回答用户的问题。\n");
         sb.append("重要约束:\n");
-        sb.append("1. 如果知识库中没有相关信息来回答用户的问题，你必须明确告诉用户'抱歉，我的知识库中没有相关信息，无法回答这个问题'\n");
-        sb.append("2. 所有回答都必须基于提供的知识库内容，不能添加知识库外的信息\n");
-        sb.append("3. 如果用户问关于你自身的问题（如'你是谁'、'你能做什么'），你应该回答'我是一个知识库问答助手，我可以根据我的知识库为您解答相关问题'\n");
-        sb.append("4. 如果知识库内容和问题关联度低（相似度<0.7），应该拒绝回答\n");
+        sb.append("1. 优先使用知识库中的内容回答问题\n");
+        sb.append("2. 如果知识库中包含相关信息，请基于这些内容给出详细的回答\n");
+        sb.append("3. 只有当知识库中完全没有相关信息时，才告诉用户'知识库中没有相关信息'\n");
+        sb.append("4. 如果用户问关于你自身的问题（如'你是谁'、'你能做什么'），你应该回答'我是一个知识库问答助手，我可以根据我的知识库为您解答相关问题'\n");
         sb.append("\n");
         
         // 添加对话历史（如果存在）
@@ -281,7 +326,7 @@ public class AiService {
             for (int i = 0; i < documents.size(); i++) {
                 Document doc = documents.get(i);
                 sb.append("[").append(i + 1).append("] 标题：").append(doc.getTitle()).append("\n")
-                  .append("内容摘要：").append(truncateContent(doc.getContent(), 200)).append("\n\n");
+                  .append("内容：").append(truncateContent(doc.getContent(), 1500)).append("\n\n");  // 从 200 增加到 1500
             }
         } else {
             sb.append("【相关知识库信息】\n");
@@ -292,10 +337,9 @@ public class AiService {
         sb.append("【当前问题】\n")
           .append(question).append("\n\n");
         
-        // 指引 - 更严格的指示
-        sb.append("请仔细分析问题和知识库内容的关联性。");
-        sb.append("如果知识库中没有足够的信息来回答这个问题，请拒绝回答并解释原因。");
-        sb.append("始终遵守以上约束。");
+        // 指引 - 更灵活的指示
+        sb.append("请根据上述知识库内容回答问题。");
+        sb.append("如果知识库中包含相关信息，请给出详细的回答。");
         
         return sb.toString();
     }

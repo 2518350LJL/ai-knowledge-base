@@ -7,13 +7,13 @@
       :disabled="uploading"
       :show-file-list="true"
       :on-before-upload="beforeUpload"
-      :on-change="handleChange"
-      :on-remove="handleRemove"
-      :on-finish="handleFinish"
-      :on-error="handleError"
+      :on-change="handleChange as any"
+      :on-remove="handleRemove as any"
+      :on-finish="handleFinish as any"
+      :on-error="handleError as any"
       :default-upload="false"
       :custom-request="customUpload"
-      accept=".pdf,.doc,.docx,.xls,.xlsx,.txt"
+      accept=".pdf,.doc,.docx,.xls,.xlsx,.txt,.md,.csv"
     >
       <n-upload-dragger>
           <div style="margin-bottom: 12px">
@@ -40,7 +40,22 @@
       </n-button>
     </div>
     
-    <div v-if="uploading" class="upload-progress">
+    <!-- 异步上传进度跟踪 -->
+    <div v-if="asyncUploading" class="upload-progress">
+      <n-space vertical style="width: 100%">
+        <div v-for="upload in uploadingFiles" :key="upload.uploadId" class="progress-item">
+          <div style="display: flex; justify-content: space-between; margin-bottom: 8px;">
+            <n-text strong>{{ upload.fileName }}</n-text>
+            <n-tag :type="getProgressTagType(upload.statusCode)">{{ upload.status }}</n-tag>
+          </div>
+          <n-progress type="line" :percentage="upload.percentage" :height="6" />
+          <n-text depth="3" style="font-size: 12px;">{{ formatFileSize(upload.fileSize) }} - {{ upload.percentage }}%</n-text>
+        </div>
+      </n-space>
+    </div>
+    
+    <!-- 同步上传进度 -->
+    <div v-if="uploading && !asyncUploading" class="upload-progress">
       <n-progress type="line" :percentage="uploadProgress" :height="2" />
       <n-text depth="3">正在上传并解析文件...</n-text>
     </div>
@@ -73,7 +88,7 @@
         <div class="category-tag-selection">
           <n-form-item label="分类" path="categoryIds">
             <n-select
-              v-model:value="selectedCategoryIds"
+              v-model:value="doc.categoryIds"
               multiple
               :options="categoryOptions"
               placeholder="请选择分类"
@@ -82,7 +97,7 @@
           </n-form-item>
           <n-form-item label="标签" path="tagIds">
             <n-select
-              v-model:value="selectedTagIds"
+              v-model:value="doc.tagIds"
               multiple
               :options="tagOptions"
               placeholder="请选择标签"
@@ -131,23 +146,47 @@ import { documentApi } from '../services/api';
 const message = useMessage();
 const emit = defineEmits(['upload-success', 'upload-error']);
 
+interface UploadRecord {
+  uploadId: string;
+  fileName: string;
+  fileSize: number;
+  percentage: number;
+  status: string;
+  statusCode: string;
+  file?: File;
+  errorMessage?: string;
+}
+
+interface ParsedDocument {
+  uploadId?: string;
+  id?: number;
+  title: string;
+  contentPreview?: string;
+  fileType: string;
+  fileSize: string;
+  content?: string;
+  categoryIds?: number[];
+  tagIds?: number[];
+}
+
 const uploadRef = ref();
 const fileList = ref([]);
 const uploading = ref(false);
+const asyncUploading = ref(false);
 const uploadProgress = ref(0);
-const uploadResult = ref(null);
-const parsedDocuments = ref([]);
-const selectedCategoryIds = ref([]);
-const selectedTagIds = ref([]);
-const categoryOptions = ref([]);
-const tagOptions = ref([]);
+const uploadResult = ref<any>(null);
+const parsedDocuments = ref<ParsedDocument[]>([]);
+const categoryOptions = ref<any[]>([]);
+const tagOptions = ref<any[]>([]);
+const uploadingFiles = ref<UploadRecord[]>([]);
+const pollIntervals = ref<Map<string, ReturnType<typeof setInterval>>>(new Map());
 
 // 上传前检查
-const beforeUpload = async ({ file }) => {
+const beforeUpload = async ({ file }: any) => {
   // 检查文件类型是否支持
   try {
     const response = await documentApi.checkFileType(file.file);
-    if (!response.supported) {
+    if (!(response as any).supported) {
       message.error(`不支持的文件类型: ${file.name}`);
       return false;
     }
@@ -158,88 +197,204 @@ const beforeUpload = async ({ file }) => {
   }
 };
 
-// 自定义上传方法
-const customUpload = async ({ file, onFinish, onError, onProgress }) => {
-  uploading.value = true;
-  uploadProgress.value = 0;
-  uploadResult.value = null;
-  parsedDocuments.value = [];
-  
-  // 确保文件对象有ID
-  if (!file.id) {
-    file.id = `file-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
-  }
-  
-  // 更新文件列表中的文件对象，确保ID一致
-  const fileIndex = fileList.value.findIndex(f => f.name === file.name && f.size === file.size);
-  if (fileIndex !== -1) {
-    fileList.value[fileIndex].id = file.id;
-  }
-  
+// 异步上传文件（推荐使用）
+const uploadFileAsync = async (file: any) => {
   try {
-    // 模拟上传进度
-    const progressInterval = setInterval(() => {
-      if (uploadProgress.value < 90) {
-        uploadProgress.value += 10;
-        onProgress({ percent: uploadProgress.value });
-      }
-    }, 200);
-    
-    // 调用上传API
-    const response = await documentApi.uploadAndParseFile(file.file);
-    
-    clearInterval(progressInterval);
-    uploadProgress.value = 100;
-    onProgress({ percent: 100 });
-    
-    // 处理上传结果 - 后端返回的是单个Document对象，axios拦截器已经解包
-    if (response && response.id) {
-      // 将单个文档对象添加到解析结果数组中
-      parsedDocuments.value = [{
-        id: response.id,
-        title: response.title,
-        content: response.content,
-        contentPreview: response.content ? response.content.substring(0, 200) + (response.content.length > 200 ? '...' : '') : '',
-        fileType: file.name.split('.').pop().toUpperCase(),
-        fileSize: formatFileSize(file.size)
-      }];
-      uploadResult.value = {
-        success: true,
-        title: '上传成功',
-        message: '文件上传并解析成功，请点击"确认上传"按钮完成最终确认'
-      };
-      
-      // 注意：后端已经将文档保存到数据库，这里不需要再次保存
-      console.log('文件上传成功，文档ID:', response.id);
-      
-      // 不再自动触发确认上传，让用户手动确认
-      
-      // 使用Naive UI期望的格式调用onFinish
-      // 第一个参数是文件对象，第二个参数是响应对象
-      onFinish(file, response);
-    } else {
-      uploadResult.value = {
-        success: false,
-        title: '解析失败',
-        message: '文件上传成功，但解析失败'
-      };
-      onError(new Error('文件解析失败'));
-      emit('upload-error', '文件解析失败');
-    }
-  } catch (error) {
-    console.error('文件上传错误:', error);
-    uploadResult.value = {
-      success: false,
-      title: '上传失败',
-      message: error.response?.data?.message || error.message || '文件上传失败，请重试'
+    // 先创建一个临时记录，立即显示进度条（不等待文件上传完成）
+    const tempUploadId = `temp-${Date.now()}`;
+    const tempRecord: UploadRecord = {
+      uploadId: tempUploadId,
+      fileName: file.name,
+      fileSize: file.size,
+      percentage: 0,
+      status: '文件上传中...',
+      statusCode: 'UPLOADING',
+      file: file.file
     };
+    
+    uploadingFiles.value.push(tempRecord);
+    asyncUploading.value = true;
+    console.log(`[上传开始] 文件: ${file.name}, 临时ID: ${tempUploadId}`);
+    
+    // 调用异步上传API（这里会等待文件传输完成）
+    const response = await documentApi.uploadFileAsync(file.file);
+    
+    if ((response as any).uploadId) {
+      const realUploadId = (response as any).uploadId;
+      console.log(`[上传完成] 获得真实uploadId: ${realUploadId}`);
+      
+      // 更新临时记录为真实uploadId
+      const recordIndex = uploadingFiles.value.findIndex(f => f.uploadId === tempUploadId);
+      if (recordIndex !== -1) {
+        const updatedRecord: UploadRecord = {
+          ...tempRecord,
+          uploadId: realUploadId,
+          status: '上传中',
+          statusCode: 'UPLOADING'
+        };
+        uploadingFiles.value[recordIndex] = updatedRecord;
+        
+        // 开始轮询进度
+        pollUploadProgress(updatedRecord, realUploadId);
+        
+        return updatedRecord;
+      }
+    }
+  } catch (error: any) {
+    message.error('异步上传启动失败: ' + (error?.message || '未知错误'));
+    console.error('异步上传错误:', error);
+    // 删除临时记录
+    const failedIndex = uploadingFiles.value.findIndex(f => f.fileName === file.name && f.statusCode === 'UPLOADING');
+    if (failedIndex !== -1) {
+      uploadingFiles.value.splice(failedIndex, 1);
+    }
+    if (uploadingFiles.value.length === 0) {
+      asyncUploading.value = false;
+    }
+    throw error;
+  }
+};
+
+// 轮询上传进度
+const pollUploadProgress = (uploadRecord: UploadRecord, uploadId: string) => {
+  // 如果已经有该uploadId的轮询，先清除
+  if (pollIntervals.value.has(uploadId)) {
+    clearInterval(pollIntervals.value.get(uploadId));
+  }
+  
+  let failureCount = 0; // 连续失败次数
+  let lastStatus = ''; // 记录上一次的状态，用于检测进度更新
+  let lastPercentage = 0; // 记录上一次的百分比
+  
+  // 立即执行一次轮询（不等待200ms），确保能捕获早期进度
+  const fetchProgress = async () => {
+    try {
+      const progress = await documentApi.getUploadProgress(uploadId);
+      
+      console.log(`[轮询] uploadId=${uploadId}, 响应数据:`, JSON.stringify(progress));
+      
+      // 如果响应是空Map，不漄乚轮询（表示后端还没有改一次进度）
+      if (!progress || Object.keys(progress).length === 0) {
+        console.debug(`[轮询] uploadId=${uploadId}, 后端数据不可用，轮询订阯续续，不更新UI`);
+        return; // 不更新UI，但不订阯续续
+      }
+      
+      // 重置失败计数（因为这次请求成功了）
+      failureCount = 0;
+      
+      // 更新进度信息 - 使用对象赋值强制 Vue 更新
+      // 注意：保留原有的 fileName 和 fileSize，后端响应不包含这些字段
+      const updatedRecord = {
+        ...uploadRecord,
+        fileName: uploadRecord.fileName, // 保留原有值
+        fileSize: uploadRecord.fileSize, // 保留原有值
+        status: (progress as any).status,
+        statusCode: (progress as any).statusCode,
+        percentage: (progress as any).percentage,
+        errorMessage: (progress as any).errorMessage
+      };
+      
+      // 找到对应的上传记录并更新整个对象
+      const recordIndex = uploadingFiles.value.findIndex(f => f.uploadId === uploadId);
+      if (recordIndex !== -1) {
+        uploadingFiles.value[recordIndex] = updatedRecord;
+      }
+      
+      // 同步本地引用
+      Object.assign(uploadRecord, updatedRecord);
+      
+      // 如果状态或百分比有更新，打印日志便于调试
+      if (lastStatus !== uploadRecord.statusCode || lastPercentage !== uploadRecord.percentage) {
+        console.log(`[进度更新] uploadId=${uploadId}, 状态: ${lastStatus} → ${uploadRecord.statusCode}, 百分比: ${lastPercentage}% → ${uploadRecord.percentage}%`);
+        lastStatus = uploadRecord.statusCode;
+        lastPercentage = uploadRecord.percentage;
+      }
+      
+      // 如果上传完成或失败，停止轮询
+      if ((progress as any).statusCode === 'COMPLETED' || (progress as any).statusCode === 'FAILED') {
+        clearInterval(pollInterval);
+        pollIntervals.value.delete(uploadId);
+        
+        if ((progress as any).statusCode === 'COMPLETED') {
+          message.success(`${uploadRecord.fileName} 上传完成！`);
+          
+          // 文件处理完成，添加到解析结果
+          // 仅检查是否已经存在，避免重复添加
+          const existingDoc = parsedDocuments.value.find(d => d.uploadId === uploadId);
+          if (!existingDoc) {
+            const fileName = uploadRecord.fileName.split('.')[0] || 'document';
+            const fileExt = uploadRecord.fileName.split('.').pop() || 'UNKNOWN';
+            parsedDocuments.value.push({
+              uploadId: uploadId,
+              title: fileName,
+              contentPreview: `${uploadRecord.fileName} 已成功上传和处理`,
+              fileType: fileExt.toUpperCase(),
+              fileSize: formatFileSize(uploadRecord.fileSize),
+              categoryIds: [],
+              tagIds: []
+            });
+          }
+          
+          uploadResult.value = {
+            success: true,
+            title: '上传完成',
+            message: `${uploadRecord.fileName} 已成功上传、解析、分块并向量化`
+          };
+        } else if ((progress as any).statusCode === 'FAILED') {
+          message.error(`${uploadRecord.fileName} 上传失败: ${(progress as any).errorMessage}`);
+          uploadResult.value = {
+            success: false,
+            title: '上传失败',
+            message: (progress as any).errorMessage || '文件处理失败'
+          };
+        }
+        
+        // 检查是否还有进行中的上传
+        const hasActiveUploads = uploadingFiles.value.some(f => f.statusCode !== 'COMPLETED' && f.statusCode !== 'FAILED');
+        if (!hasActiveUploads) {
+          asyncUploading.value = false;
+        }
+      }
+    } catch (error) {
+      failureCount++;
+      console.warn(`[轮询错误] uploadId=${uploadId}, 错误 (${failureCount}次): ${error}`);
+      
+      // 如果连续失败超过 10 次，则停止轮询
+      if (failureCount > 10) {
+        console.error(`[轮询停止] uploadId=${uploadId}, 因为持续失败`);
+        clearInterval(pollInterval);
+        pollIntervals.value.delete(uploadId);
+      }
+    }
+  };
+  
+  // 立即执行一次
+  fetchProgress();
+  
+  // 然后每50ms执行一次（改为更高频，以捕获快速的进度更新）
+  const pollInterval = setInterval(fetchProgress, 50);
+  
+  pollIntervals.value.set(uploadId, pollInterval);
+};
+
+// 自定义上传方法（支持异步和同步两种方式）
+const customUpload = async ({
+  file,
+  onFinish,
+  onError
+}: {
+  file: any;
+  onFinish: (file: any, response: any) => void;
+  onError: (error: any) => void;
+  onProgress?: (progress: any) => void;
+}) => {
+  // 使用新的异步上传方式
+  try {
+    const uploadRecord = await uploadFileAsync(file);
+    onFinish(file, { uploadId: uploadRecord?.uploadId });
+  } catch (error) {
     onError(error);
     emit('upload-error', error);
-  } finally {
-    uploading.value = false;
-    setTimeout(() => {
-      uploadProgress.value = 0;
-    }, 1000);
   }
 };
 
@@ -257,6 +412,7 @@ const submitUpload = () => {
 };
 
 // 文件变化
+// @ts-ignore
 const handleChange = ({ file, fileList: newFileList, event }) => {
   // 为文件对象设置ID，如果还没有ID的话
   if (!file.id) {
@@ -264,6 +420,7 @@ const handleChange = ({ file, fileList: newFileList, event }) => {
   }
   
   // 更新文件列表，确保所有文件都有ID
+  // @ts-ignore
   fileList.value = newFileList.map(f => {
     if (!f.id) {
       f.id = `file-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
@@ -275,11 +432,13 @@ const handleChange = ({ file, fileList: newFileList, event }) => {
 };
 
 // 文件移除
+// @ts-ignore
 const handleRemove = ({ file, fileList: newFileList }) => {
   fileList.value = newFileList;
 };
 
 // 处理上传完成事件
+// @ts-ignore
 const handleFinish = ({ file, response }) => {
   console.log('上传完成:', file.name, response ? response : '无响应数据');
   console.log('文件ID:', file.id);
@@ -287,17 +446,19 @@ const handleFinish = ({ file, response }) => {
   console.log('响应对象详情:', response);
   
   // 更新文件列表中的文件状态
+  // @ts-ignore
   const fileIndex = fileList.value.findIndex(f => f.id === file.id);
   if (fileIndex !== -1) {
-    fileList.value[fileIndex].status = 'finished';
+    (fileList.value as any)[fileIndex].status = 'finished';
     // 如果响应存在且包含URL，则更新文件URL
     if (response && response.url) {
-      fileList.value[fileIndex].url = response.url;
+      (fileList.value as any)[fileIndex].url = response.url;
     }
   }
 };
 
 // 上传错误
+// @ts-ignore
 const handleError = ({ file, event }) => {
   uploading.value = false;
   uploadProgress.value = 0;
@@ -310,6 +471,7 @@ const handleError = ({ file, event }) => {
 };
 
 // 格式化文件大小
+// @ts-ignore
 const formatFileSize = (bytes) => {
   if (bytes === 0) return '0 Bytes';
   
@@ -321,6 +483,7 @@ const formatFileSize = (bytes) => {
 };
 
 // 获取文件类型标签样式
+// @ts-ignore
 const getFileTypeTagType = (fileType) => {
   switch (fileType.toLowerCase()) {
     case 'pdf':
@@ -338,18 +501,43 @@ const getFileTypeTagType = (fileType) => {
   }
 };
 
+// 根据上传状态获取进度条颜色
+// @ts-ignore
+const getProgressTagType = (statusCode) => {
+  switch (statusCode) {
+    case 'UPLOADING':
+      return 'info';
+    case 'PARSING':
+      return 'default';
+    case 'CHUNKING':
+      return 'default';
+    case 'EMBEDDING':
+      return 'default';
+    case 'COMPLETED':
+      return 'success';
+    case 'FAILED':
+      return 'error';
+    default:
+      return 'default';
+  }
+};
+
 // 确认上传
+// @ts-ignore
 const confirmUpload = async () => {
   // 发送上传成功事件，通知父组件刷新文档列表
   if (parsedDocuments.value.length > 0) {
     try {
-      // 为每个文档设置分类和标签
+      // 为every个文档设置分类和标签
       for (const doc of parsedDocuments.value) {
-        if (selectedCategoryIds.value.length > 0 || selectedTagIds.value.length > 0) {
-          await documentApi.setDocumentCategoriesAndTags(doc.id, {
-            categoryIds: selectedCategoryIds.value,
-            tagIds: selectedTagIds.value
-          });
+        if ((doc.categoryIds && doc.categoryIds.length > 0) || (doc.tagIds && doc.tagIds.length > 0)) {
+          const docId = doc.id || 0;
+          if (docId > 0) {
+            await documentApi.setDocumentCategoriesAndTags(docId, {
+              categoryIds: doc.categoryIds || [],
+              tagIds: doc.tagIds || []
+            });
+          }
         }
       }
       
@@ -357,8 +545,6 @@ const confirmUpload = async () => {
       emit('upload-success', parsedDocuments.value);
       // 清空解析结果和文件列表
       parsedDocuments.value = [];
-      selectedCategoryIds.value = [];
-      selectedTagIds.value = [];
       fileList.value = [];
       uploadResult.value = null;
     } catch (error) {
@@ -371,10 +557,11 @@ const confirmUpload = async () => {
 };
 
 // 获取所有分类
+// @ts-ignore
 const fetchCategories = async () => {
   try {
     const response = await documentApi.getAllCategories();
-    categoryOptions.value = response.map(category => ({
+    categoryOptions.value = (response as any).map((category: any) => ({
       label: category.name,
       value: category.id
     }));
@@ -385,10 +572,11 @@ const fetchCategories = async () => {
 };
 
 // 获取所有标签
+// @ts-ignore
 const fetchTags = async () => {
   try {
     const response = await documentApi.getAllTags();
-    tagOptions.value = response.map(tag => ({
+    tagOptions.value = (response as any).map((tag: any) => ({
       label: tag.name,
       value: tag.id
     }));

@@ -1,6 +1,7 @@
 package com.kb.demo.controller;
 
 import com.kb.demo.service.AiService;
+import com.kb.demo.service.ResponseEvaluationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,6 +26,9 @@ public class AiController {
     
     @Autowired
     private AiService aiService;
+    
+    @Autowired
+    private ResponseEvaluationService responseEvaluationService;
 
     private final ExecutorService executor = Executors.newCachedThreadPool();
 
@@ -42,7 +46,7 @@ public class AiController {
     }
 
     @PostMapping(value = "/ask-stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    @CrossOrigin(origins = {"http://localhost:5173", "http://localhost:3000"})
+    @CrossOrigin(originPatterns = {"*"}, allowCredentials = "true")  // 使用 originPatterns
     public SseEmitter askStream(@RequestBody Map<String, String> request) {
         String question = request.get("question");
         String sessionId = request.get("sessionId");
@@ -88,5 +92,61 @@ public class AiController {
     public Map<String, Object> getSessionInfo(@PathVariable String sessionId) {
         // 获取会话信息
         return aiService.getSessionInfo(sessionId);
+    }
+    
+    /**
+     * 评估问答结果
+     * 在前端展示完整回答后调用此接口
+     */
+    @PostMapping("/evaluate")
+    public Map<String, Object> evaluateAnswer(@RequestBody Map<String, Object> request) {
+        try {
+            String sessionId = (String) request.get("sessionId");
+            String question = (String) request.get("question");
+            String answer = (String) request.get("answer");
+            String model = (String) request.get("model");
+            Long responseTime = ((Number) request.getOrDefault("responseTime", 0)).longValue();
+            Integer retrievedDocCount = ((Number) request.getOrDefault("retrievedDocCount", 0)).intValue();
+            
+            var evaluation = responseEvaluationService.evaluateAnswer(
+                    sessionId, question, answer, model, responseTime, retrievedDocCount);
+            
+            logger.info("问答评估保存: evaluationId={}, 综合评分={}", evaluation.getId(), evaluation.getOverallScore());
+            
+            return Map.of(
+                    "success", true,
+                    "evaluationId", evaluation.getId(),
+                    "relevanceScore", evaluation.getRelevanceScore(),
+                    "completenessScore", evaluation.getCompletenessScore(),
+                    "hallucinationScore", evaluation.getHallucination(),
+                    "overallScore", evaluation.getOverallScore(),
+                    "evaluationLevel", evaluation.getEvaluationLevel().getDescription()
+            );
+            
+        } catch (Exception e) {
+            logger.error("问答评估失败", e);
+            return Map.of(
+                    "success", false,
+                    "message", "评估失败: " + e.getMessage()
+            );
+        }
+    }
+    
+    /**
+     * 记录用户反馈
+     * @param evaluationId 评估ID
+     * @param feedback 反馈: -1(差), 0(中立), 1(好)
+     */
+    @PostMapping("/feedback/{evaluationId}")
+    public Map<String, Object> recordFeedback(
+            @PathVariable Long evaluationId,
+            @RequestParam Integer feedback) {
+        try {
+            responseEvaluationService.recordUserFeedback(evaluationId, feedback);
+            return Map.of("success", true, "message", "反馈已保存");
+        } catch (Exception e) {
+            logger.error("保存反馈失败", e);
+            return Map.of("success", false, "message", "保存反馈失败");
+        }
     }
 }

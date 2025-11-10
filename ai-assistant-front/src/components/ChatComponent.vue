@@ -17,6 +17,75 @@
             {{ message.content }}
             <n-spin v-if="loading && message.type === 'assistant' && index === messages.length - 1 && !message.content" size="small" style="display: inline-block; margin-left: 8px;" />
           </div>
+          
+          <!-- 评分显示（仅助手回答显示） -->
+          <div v-if="message.type === 'assistant' && message.evaluation" class="evaluation-section">
+            <div class="evaluation-header">
+              <n-icon size="16" style="margin-right: 4px; color: #f0a020;">
+                <stats-chart-outline />
+              </n-icon>
+              <span class="evaluation-title">问答质量评估</span>
+              <n-tag 
+                :type="getEvaluationTagType(message.evaluation.overallScore)" 
+                size="small" 
+                round
+                style="margin-left: 8px;"
+              >
+                {{ message.evaluation.level }}
+              </n-tag>
+            </div>
+            <div class="evaluation-scores">
+              <div class="score-item">
+                <span class="score-label">相关性</span>
+                <n-progress 
+                  type="line" 
+                  :percentage="message.evaluation.relevanceScore * 100" 
+                  :height="8"
+                  :border-radius="4"
+                  :show-indicator="false"
+                  :color="getScoreColor(message.evaluation.relevanceScore)"
+                />
+                <span class="score-value">{{ (message.evaluation.relevanceScore * 100).toFixed(0) }}%</span>
+              </div>
+              <div class="score-item">
+                <span class="score-label">完整性</span>
+                <n-progress 
+                  type="line" 
+                  :percentage="message.evaluation.completenessScore * 100" 
+                  :height="8"
+                  :border-radius="4"
+                  :show-indicator="false"
+                  :color="getScoreColor(message.evaluation.completenessScore)"
+                />
+                <span class="score-value">{{ (message.evaluation.completenessScore * 100).toFixed(0) }}%</span>
+              </div>
+              <div class="score-item">
+                <span class="score-label">幻觉程度</span>
+                <n-progress 
+                  type="line" 
+                  :percentage="message.evaluation.hallucinationScore * 100" 
+                  :height="8"
+                  :border-radius="4"
+                  :show-indicator="false"
+                  :color="getHallucinationColor(message.evaluation.hallucinationScore)"
+                />
+                <span class="score-value">{{ (message.evaluation.hallucinationScore * 100).toFixed(0) }}%</span>
+              </div>
+              <div class="score-item overall">
+                <span class="score-label">综合评分</span>
+                <n-progress 
+                  type="line" 
+                  :percentage="message.evaluation.overallScore * 100" 
+                  :height="12"
+                  :border-radius="6"
+                  :show-indicator="false"
+                  :color="getScoreColor(message.evaluation.overallScore)"
+                />
+                <span class="score-value overall-value">{{ (message.evaluation.overallScore * 100).toFixed(0) }}%</span>
+              </div>
+            </div>
+          </div>
+          
           <div class="message-time">{{ formatTime(message.timestamp) }}</div>
         </div>
       </div>
@@ -54,8 +123,8 @@
 
 <script setup lang="ts">
 import { ref, onMounted, nextTick } from 'vue';
-import { NInput, NButton, NIcon, NSpin, NSelect, useMessage } from 'naive-ui';
-import { PersonOutline, ChatbubblesOutline, TrashOutline } from '@vicons/ionicons5';
+import { NInput, NButton, NIcon, NSpin, NSelect, NProgress, NTag, useMessage } from 'naive-ui';
+import { PersonOutline, ChatbubblesOutline, TrashOutline, StatsChartOutline } from '@vicons/ionicons5';
 import { aiApi } from '@/services/api';
 
 const message = useMessage();
@@ -64,6 +133,14 @@ interface ChatMessage {
   content: string;
   type: 'user' | 'assistant';
   timestamp: Date;
+  evaluation?: {  // 新增：评分数据
+    evaluationId: number;
+    relevanceScore: number;  // 相关性 0-1
+    completenessScore: number;  // 完整性 0-1
+    hallucinationScore: number;  // 幻觉 0-1
+    overallScore: number;  // 综合评分 0-1
+    level: string;  // 级别：优秀/良好/一般/较差
+  };
 }
 
 interface ModelOption {
@@ -168,6 +245,15 @@ const sendMessage = async () => {
           message.info('回答来自缓存');
         }
       },
+      // 处理评分数据
+      (evaluation: any) => {
+        const lastMessage = messages.value[messages.value.length - 1];
+        if (lastMessage && lastMessage.type === 'assistant') {
+          lastMessage.evaluation = evaluation;
+          // 强制更新
+          messages.value = [...messages.value];
+        }
+      },
       // 传递选中的模型
       selectedModel.value
     );
@@ -222,6 +308,30 @@ const scrollToBottom = () => {
   if (messagesContainer.value) {
     messagesContainer.value.scrollTop = messagesContainer.value.scrollHeight;
   }
+};
+
+// 获取评分标签类型
+const getEvaluationTagType = (score: number): 'success' | 'warning' | 'error' | 'info' => {
+  if (score >= 0.8) return 'success';  // 优秀
+  if (score >= 0.6) return 'info';     // 良好
+  if (score >= 0.4) return 'warning';  // 一般
+  return 'error';                      // 较差
+};
+
+// 获取评分颜色（绿色－黄色－红色）
+const getScoreColor = (score: number): string => {
+  if (score >= 0.8) return '#18a058';  // 绿色 - 优秀
+  if (score >= 0.6) return '#2080f0';  // 蓝色 - 良好
+  if (score >= 0.4) return '#f0a020';  // 黄色 - 一般
+  return '#d03050';                     // 红色 - 较差
+};
+
+// 获取幻觉程度颜色（倒序：幻觉越低越好）
+const getHallucinationColor = (score: number): string => {
+  if (score >= 0.6) return '#d03050';  // 红色 - 严重幻觉
+  if (score >= 0.4) return '#f0a020';  // 黄色 - 中等幻觉
+  if (score >= 0.2) return '#2080f0';  // 蓝色 - 轻微幻觉
+  return '#18a058';                     // 绿色 - 无幻觉
 };
 
 onMounted(async () => {
@@ -353,5 +463,63 @@ onMounted(async () => {
 
 .chat-input .n-button {
   border-radius: 6px;
+}
+
+/* 评分区域样式 */
+.evaluation-section {
+  margin-top: 12px;
+  padding: 12px;
+  background-color: rgba(0, 0, 0, 0.02);
+  border-radius: 8px;
+  border-left: 3px solid #f0a020;
+}
+
+.evaluation-header {
+  display: flex;
+  align-items: center;
+  margin-bottom: 10px;
+  font-weight: 500;
+}
+
+.evaluation-title {
+  font-size: 13px;
+  color: var(--n-text-color-2);
+}
+
+.evaluation-scores {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.score-item {
+  display: grid;
+  grid-template-columns: 60px 1fr 45px;
+  align-items: center;
+  gap: 8px;
+}
+
+.score-item.overall {
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.score-label {
+  font-size: 12px;
+  color: var(--n-text-color-3);
+  white-space: nowrap;
+}
+
+.score-value {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--n-text-color-2);
+  text-align: right;
+}
+
+.score-value.overall-value {
+  font-size: 14px;
+  font-weight: 700;
 }
 </style>

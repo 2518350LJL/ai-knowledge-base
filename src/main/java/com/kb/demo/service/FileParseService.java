@@ -15,6 +15,7 @@ import org.xml.sax.SAXException;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -28,7 +29,14 @@ public class FileParseService {
     
     private static final Logger logger = LoggerFactory.getLogger(FileParseService.class);
     
+    // Tika 字符限制：默认100k，改为 2MB（2000000 字符）
+    private static final int TIKA_MAX_CHARS = 2000000;
+    
+    // 初始化 Tika 时设置字符限制
     private final Tika tika = new Tika();
+    {
+        tika.setMaxStringLength(TIKA_MAX_CHARS);
+    }
     
     /**
      * 解析上传的文件内容
@@ -45,14 +53,25 @@ public class FileParseService {
             
             logger.info("开始解析文件: {}, 类型: {}", originalFilename, contentType);
             
-            // 使用Tika解析文件内容
-            String content = tika.parseToString(file.getInputStream());
+            // 判断文件类型，特殊处理 Markdown
+            String content;
+            if (originalFilename != null && originalFilename.toLowerCase().endsWith(".md")) {
+                // 直接读取 Markdown 文件内容（UTF-8）
+                content = new String(file.getBytes(), StandardCharsets.UTF_8);
+                logger.info("Markdown 文件直接读取，内容长度: {}", content.length());
+            } else {
+                // 使用 Tika 解析其他文件格式
+                content = tika.parseToString(file.getInputStream());
+            }
             
             // 获取文件元数据
             Metadata metadata = new Metadata();
             try (InputStream stream = file.getInputStream()) {
                 Parser parser = new AutoDetectParser();
                 parser.parse(stream, new BodyContentHandler(), metadata, new ParseContext());
+            } catch (Exception e) {
+                // 元数据解析失败不影响内容解析
+                logger.debug("元数据解析失败: {}", e.getMessage());
             }
             
             // 构建结果
@@ -70,9 +89,6 @@ public class FileParseService {
             logger.error("文件解析失败", e);
             throw new RuntimeException("文件解析失败: " + e.getMessage());
         } catch (TikaException e) {
-            logger.error("文件解析失败", e);
-            throw new RuntimeException("文件解析失败: " + e.getMessage());
-        } catch (SAXException e) {
             logger.error("文件解析失败", e);
             throw new RuntimeException("文件解析失败: " + e.getMessage());
         }
@@ -97,9 +113,9 @@ public class FileParseService {
         
         String extension = originalFilename.substring(originalFilename.lastIndexOf(".") + 1).toLowerCase();
         
-        // 支持的文件类型
+        // 支持的文件类型：添加 md（Markdown）
         return switch (extension) {
-            case "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "html", "htm", "csv" -> true;
+            case "pdf", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "txt", "rtf", "html", "htm", "csv", "md" -> true;
             default -> false;
         };
     }
@@ -130,6 +146,7 @@ public class FileParseService {
             case "rtf" -> "富文本格式";
             case "html", "htm" -> "HTML网页";
             case "csv" -> "CSV数据文件";
+            case "md" -> "Markdown文档";
             default -> "未知类型";
         };
     }

@@ -55,12 +55,12 @@ public class VectorSearchService {
     /**
      * 默认检索结果数量
      */
-    private static final int DEFAULT_SEARCH_RESULTS = 5;
+    private static final int DEFAULT_SEARCH_RESULTS = 10;  // 从 5 增加到 10
     
     /**
      * 最小相似度阈值
      */
-    private static final double MIN_SIMILARITY_THRESHOLD = 0.7;
+    private static final double MIN_SIMILARITY_THRESHOLD = 0.5;  // 从 0.7 降低到 0.5
     
     /**
      * AllMiniLmL6V2EmbeddingModel 的向量维度

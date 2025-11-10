@@ -3,7 +3,7 @@ import axios from 'axios';
 // 创建axios实例
 const api = axios.create({
   baseURL: '/api',
-  timeout: 10000,
+  timeout: 30000,  // 30秒超时，文件上传需要有需较長的超时
   headers: {
     'Content-Type': 'application/json',
   },
@@ -12,7 +12,10 @@ const api = axios.create({
 // 请求拦截器
 api.interceptors.request.use(
   (config) => {
-    // 在发送请求之前做些什么
+    // 如果是上传文件（FormData），删除默认的 Content-Type，让浏览器自动设置
+    if (config.data instanceof FormData) {
+      delete config.headers['Content-Type'];
+    }
     return config;
   },
   (error) => {
@@ -29,7 +32,16 @@ api.interceptors.response.use(
   },
   (error) => {
     // 对响应错误做点什么
-    console.error('API请求错误:', error);
+    if (error.response) {
+      // 服务器返回了错误状态码
+      console.error(`API请求错误 [杂好 ${error.response.status}]:`, error.response.data || error.message);
+    } else if (error.request) {
+      // 已发起请求但一直没有接到响应
+      console.error('API请求错误 未接收到响应:', error.message);
+    } else {
+      // 其他错误
+      console.error('API请求错误:', error.message);
+    }
     return Promise.reject(error);
   }
 );
@@ -51,6 +63,7 @@ export const aiApi = {
     sessionId: string,
     onMessage: (message: string) => void, 
     onComplete: (fromCache: boolean, model?: string) => void, 
+    onEvaluation?: (evaluation: any) => void,  // 新增：评分回调
     model?: string
   ) => {
     return new Promise<void>((resolve, reject) => {
@@ -157,6 +170,16 @@ export const aiApi = {
               } catch (e) {
                 console.error('解析metadata错误:', e, currentData);
               }
+            } else if (currentEvent === 'evaluation') {
+              try {
+                // 评分数据，调用回调
+                const evaluationData = JSON.parse(currentData);
+                if (onEvaluation) {
+                  onEvaluation(evaluationData);
+                }
+              } catch (e) {
+                console.error('解析evaluation错误:', e, currentData);
+              }
             }
           }
         };
@@ -209,10 +232,24 @@ export const documentApi = {
     formData.append('file', file);
     
     return api.post('/files/upload', formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data',
-      },
+      // 不提供 headers，让浏览器自动设置 Content-Type
     });
+  },
+  
+  // 异步上传文件（推荐使用）
+  uploadFileAsync: (file: File) => {
+    const formData = new FormData();
+    formData.append('file', file);
+    
+    return api.post('/files/upload-async', formData, {
+      // 不提供 headers，让浏览器自动设置 Content-Type
+      // axios会自动检测 FormData 並设置正确的内容类型
+    });
+  },
+  
+  // 查询上传进度
+  getUploadProgress: (uploadId: string) => {
+    return api.get(`/files/upload-progress/${uploadId}`);
   },
   
   // 检查文件类型是否支持
@@ -221,9 +258,7 @@ export const documentApi = {
     formData.append('file', file);
     
     return api.post('/files/check-type', formData, {
-      headers: {
-        'Content-Type': 'multipart/form-data',
-      },
+      // 不提供 headers，让浏览器自动设置 Content-Type
     });
   },
   
@@ -398,6 +433,19 @@ export const vectorSearchApi = {
   // 获取向量检索统计信息
   getStats: () => {
     return api.get('/vector-search/stats');
+  }
+};
+
+// Analytics Dashboard 相关API
+export const analyticsApi = {
+  // 获取Dashboard统计数据
+  getDashboardStats: () => {
+    return api.get('/analytics/dashboard');
+  },
+  
+  // 重置缓存统计
+  resetCacheStats: () => {
+    return api.post('/analytics/cache/reset');
   }
 };
 

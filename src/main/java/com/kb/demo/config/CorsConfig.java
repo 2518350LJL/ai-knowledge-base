@@ -15,7 +15,7 @@ public class CorsConfig implements WebMvcConfigurer {
     @Override
     public void addCorsMappings(CorsRegistry registry) {
         registry.addMapping("/**") // 应用到所有路径
-                .allowedOrigins("http://localhost:5173", "http://localhost:3000") // 允许前端开发服务器的源
+                .allowedOriginPatterns("*") // 允许所有源（使用 allowedOriginPatterns 而不是 allowedOrigins）
                 .allowedMethods("GET", "POST", "PUT", "DELETE", "OPTIONS") // 允许的HTTP方法
                 .allowedHeaders("*") // 允许所有头部
                 .allowCredentials(true) // 允许发送凭证信息（如cookies）

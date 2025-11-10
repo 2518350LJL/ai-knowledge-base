@@ -4,6 +4,7 @@ import com.kb.demo.dto.DocumentCategoryTagDTO;
 import com.kb.demo.entity.Document;
 import com.kb.demo.service.DocumentCategoryTagService;
 import com.kb.demo.service.DocumentService;
+import com.kb.demo.service.DocumentProcessingService;
 import com.kb.demo.service.FileParseService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -39,6 +40,9 @@ public class FileUploadController {
     
     @Autowired
     private com.kb.demo.service.DocumentChunkService documentChunkService;
+    
+    @Autowired
+    private DocumentProcessingService documentProcessingService;
     
     /**
      * 上传并解析文件
@@ -168,6 +172,62 @@ public class FileUploadController {
             logger.error("文件类型检查失败", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
                     .body("文件类型检查失败: " + e.getMessage());
+        }
+    }
+    
+    /**
+     * 异步上传文件（推荐使用）
+     * 不阻塞主线程，支持大文件和进度追踪
+     * @param file 上传的文件
+     * @return 上传ID，用于查询进度
+     */
+    @PostMapping("/upload-async")
+    public ResponseEntity<?> uploadFileAsync(@RequestParam("file") MultipartFile file) {
+        try {
+            // 文件验证
+            if (file.isEmpty()) {
+                return ResponseEntity.badRequest().body("文件不能为空");
+            }
+            
+            if (!fileParseService.isFileTypeSupported(file)) {
+                return ResponseEntity.badRequest().body("不支持的文件类型");
+            }
+            
+            // 异步处理文件
+            String uploadId = documentProcessingService.uploadFileAsync(file);
+            
+            Map<String, String> result = new HashMap<>();
+            result.put("uploadId", uploadId);
+            result.put("message", "文件上传开始，请使用uploadId查询进度");
+            result.put("statusUrl", "/api/files/upload-progress/" + uploadId);
+            
+            return ResponseEntity.ok(result);
+            
+        } catch (Exception e) {
+            logger.error("文件上传失败", e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body("文件上传失败: " + e.getMessage());
+        }
+    }
+    
+    /**
+     * 查询上传进度
+     * @param uploadId 上传ID
+     * @return 上传进度信息
+     */
+    @GetMapping("/upload-progress/{uploadId}")
+    public ResponseEntity<?> getUploadProgress(@PathVariable String uploadId) {
+        try {
+            Map<String, Object> progress = documentProcessingService.getUploadProgress(uploadId);
+            
+            // 即使找不到进度记录，也返回200而不是404，避免轮询出错
+            // 前端会根据返回的数据来判断是否有进度信息
+            return ResponseEntity.ok(progress);
+            
+        } catch (Exception e) {
+            logger.error("查询上传进度失败", e);
+            // 返回空Map而不是500错误，让前端继续轮询
+            return ResponseEntity.ok(new HashMap<String, Object>());
         }
     }
     

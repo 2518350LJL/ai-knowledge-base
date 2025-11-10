@@ -3,6 +3,7 @@ import { NLayout, NLayoutHeader, NLayoutContent, NTabs, NTabPane, NMessageProvid
 import ChatComponent from './components/ChatComponent.vue';
 import DocumentComponent from './components/DocumentComponent.vue';
 import VectorSearchComponent from './components/VectorSearchComponent.vue';
+import DashboardComponent from './components/DashboardComponent.vue';
 </script>
 
 <template>
@@ -28,6 +29,11 @@ import VectorSearchComponent from './components/VectorSearchComponent.vue';
           <n-tab-pane name="vector-search" tab="向量检索">
             <div class="tab-content">
               <VectorSearchComponent />
+            </div>
+          </n-tab-pane>
+          <n-tab-pane name="dashboard" tab="📊 数据分析">
+            <div class="tab-content">
+              <DashboardComponent />
             </div>
           </n-tab-pane>
         </n-tabs>
@@ -111,7 +117,8 @@ import VectorSearchComponent from './components/VectorSearchComponent.vue';
 .tab-content {
   flex: 1;
   height: calc(100vh - 60px - 49px);
-  overflow: hidden;
+  overflow-y: auto;  /* 改为允许垂直滚动 */
+  overflow-x: hidden;  /* 隐藏水平滚动条 */
   padding: 0;
   background-color: var(--n-body-color);
   width: 100%;

@@ -62,6 +62,9 @@ logging:
     com.kb.demo: DEBUG
     org.springframework.data.elasticsearch: DEBUG
     org.springframework.web: DEBUG
+    # 压制 PDFBox 相关的 WARN 日志
+    org.apache.pdfbox: ERROR
+    org.apache.fontbox: ERROR
 
 # LangChain4J配置
 langchain4j:

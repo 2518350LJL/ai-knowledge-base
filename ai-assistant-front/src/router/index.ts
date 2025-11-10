@@ -22,6 +22,11 @@ const router = createRouter({
       name: 'vector-search',
       component: () => import('../views/VectorSearchView.vue'),
     },
+    {
+      path: '/dashboard',
+      name: 'dashboard',
+      component: () => import('../views/DashboardView.vue'),
+    },
   ],
 })
 
