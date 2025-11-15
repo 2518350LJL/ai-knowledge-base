@@ -12,6 +12,12 @@ const api = axios.create({
 // 请求拦截器
 api.interceptors.request.use(
   (config) => {
+    // 自动添加 JWT Token
+    const token = localStorage.getItem('accessToken');
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`;
+    }
+    
     // 如果是上传文件（FormData），删除默认的 Content-Type，让浏览器自动设置
     if (config.data instanceof FormData) {
       delete config.headers['Content-Type'];
@@ -73,11 +79,17 @@ export const aiApi = {
       }
       
       // 首先发送POST请求启动流式响应
+      const token = localStorage.getItem('accessToken');
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+      };
+      if (token) {
+        headers.Authorization = `Bearer ${token}`;
+      }
+      
       fetch('/api/ai/ask-stream', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
+        headers,
         body: JSON.stringify(payload),
       })
       .then(response => {
@@ -446,6 +458,29 @@ export const analyticsApi = {
   // 重置缓存统计
   resetCacheStats: () => {
     return api.post('/analytics/cache/reset');
+  }
+};
+
+// 认证相关 API
+export const authApi = {
+  // 用户登录
+  login: (username: string, password: string): Promise<any> => {
+    return api.post('/auth/login', { username, password });
+  },
+  
+  // 用户注册
+  register: (data: { username: string; password: string; email: string; phone?: string; nickname?: string }): Promise<any> => {
+    return api.post('/auth/register', data);
+  },
+  
+  // 刷新Token
+  refreshToken: (refreshToken: string): Promise<any> => {
+    return api.post('/auth/refresh', { refreshToken });
+  },
+  
+  // 测试公开接口
+  testPublic: (): Promise<any> => {
+    return api.get('/auth/test/public');
   }
 };
 

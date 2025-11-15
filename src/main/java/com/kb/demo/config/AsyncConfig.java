@@ -4,6 +4,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableAsync;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.security.task.DelegatingSecurityContextAsyncTaskExecutor;
 
 import java.util.concurrent.Executor;
 
@@ -19,6 +20,7 @@ public class AsyncConfig {
     /**
      * 配置异步任务执行器
      * 用于文件上传、解析、分块、向量化等耗时操作
+     * 使用 DelegatingSecurityContextAsyncTaskExecutor 包装，自动传递 SecurityContext
      */
     @Bean(name = "taskExecutor")
     public Executor taskExecutor() {
@@ -47,6 +49,8 @@ public class AsyncConfig {
         
         executor.initialize();
         
-        return executor;
+        // 关键：包装为 DelegatingSecurityContextAsyncTaskExecutor，自动传递 SecurityContext
+        // 这样异步线程中也能获取到当前用户的认证信息
+        return new DelegatingSecurityContextAsyncTaskExecutor(executor);
     }
 }

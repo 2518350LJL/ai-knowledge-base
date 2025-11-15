@@ -1,0 +1,39 @@
+# 第一阶段：使用 GraalVM 构建原生镜像
+FROM ghcr.io/graalvm/native-image:ol8-java21-22 AS builder
+
+WORKDIR /build
+
+# 复制 Maven 配置文件
+COPY pom.xml .
+COPY mvnw .
+COPY .mvn .mvn
+
+# 下载依赖（利用 Docker 缓存）
+RUN ./mvnw dependency:go-offline -B
+
+# 复制源代码
+COPY src ./src
+
+# 构建原生镜像
+RUN ./mvnw -Pnative native:compile -DskipTests
+
+# 第二阶段：运行时镜像
+FROM oraclelinux:8-slim
+
+WORKDIR /app
+
+# 安装运行时依赖
+RUN microdnf install -y findutils && \
+    microdnf clean all
+
+# 从构建阶段复制原生可执行文件
+COPY --from=builder /build/target/ai-knowledge-base /app/ai-knowledge-base
+
+# 暴露端口
+EXPOSE 8080
+
+# 设置时区
+ENV TZ=Asia/Shanghai
+
+# 运行原生镜像
+ENTRYPOINT ["/app/ai-knowledge-base"]

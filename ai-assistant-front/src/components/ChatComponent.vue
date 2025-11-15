@@ -171,7 +171,12 @@ const fetchAvailableModels = async () => {
     if (modelOptions.value.length > 0) {
       selectedModel.value = response.default || modelOptions.value[0]?.value || 'deepseek';
     }
-  } catch (error) {
+  } catch (error: any) {
+    // 如果是 401/403 错误，静默失败（可能是未登录）
+    if (error.response?.status === 401 || error.response?.status === 403) {
+      console.log('未登录，跳过模型列表加载');
+      return;
+    }
     console.error('获取模型列表失败:', error);
     message.error('获取模型列表失败');
   }

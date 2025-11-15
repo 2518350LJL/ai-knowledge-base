@@ -11,6 +11,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -50,6 +51,7 @@ public class FileUploadController {
      * @return 解析后的文档信息
      */
     @PostMapping("/upload")
+    @PreAuthorize("hasAuthority('document:write')")
     public ResponseEntity<?> uploadAndParseFile(@RequestParam("file") MultipartFile file) {
         try {
             // 检查文件是否为空
@@ -97,6 +99,7 @@ public class FileUploadController {
      * @return 解析后的文档信息
      */
     @PostMapping("/upload-with-categories-tags")
+    @PreAuthorize("hasAuthority('document:write')")
     public ResponseEntity<?> uploadAndParseFileWithCategoriesAndTags(
             @RequestParam("file") MultipartFile file,
             @RequestParam(value = "categoryIds", required = false) List<Long> categoryIds,
@@ -182,6 +185,7 @@ public class FileUploadController {
      * @return 上传ID，用于查询进度
      */
     @PostMapping("/upload-async")
+    @PreAuthorize("hasAuthority('document:write')")
     public ResponseEntity<?> uploadFileAsync(@RequestParam("file") MultipartFile file) {
         try {
             // 文件验证
@@ -216,6 +220,7 @@ public class FileUploadController {
      * @return 上传进度信息
      */
     @GetMapping("/upload-progress/{uploadId}")
+    @PreAuthorize("hasAuthority('document:read')")
     public ResponseEntity<?> getUploadProgress(@PathVariable String uploadId) {
         try {
             Map<String, Object> progress = documentProcessingService.getUploadProgress(uploadId);

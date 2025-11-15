@@ -6,6 +6,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.security.concurrent.DelegatingSecurityContextExecutorService;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
@@ -30,7 +31,9 @@ public class AiController {
     @Autowired
     private ResponseEvaluationService responseEvaluationService;
 
-    private final ExecutorService executor = Executors.newCachedThreadPool();
+    private final ExecutorService executor = new DelegatingSecurityContextExecutorService(
+        Executors.newCachedThreadPool()
+    );
 
     @PostMapping("/ask")
     public Map<String, Object> ask(@RequestBody Map<String, String> request) {
@@ -56,6 +59,7 @@ public class AiController {
         
         SseEmitter emitter = new SseEmitter(Long.MAX_VALUE);
         
+        // DelegatingSecurityContextExecutorService 会自动传递 SecurityContext
         executor.execute(() -> {
             try {
                 logger.info("开始处理流式请求 - 使用模型: {}", model != null && !model.isEmpty() ? model : "默认模型");

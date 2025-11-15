@@ -8,6 +8,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -33,6 +34,7 @@ public class VectorSearchController {
      * @return 匹配的文档列表
      */
     @GetMapping("/documents")
+    @PreAuthorize("hasAuthority('document:read')")
     public ResponseEntity<List<Document>> searchDocuments(
             @RequestParam String query,
             @RequestParam(defaultValue = "5") int maxResults,
@@ -52,6 +54,7 @@ public class VectorSearchController {
      * @return 分页文档列表
      */
     @GetMapping("/documents/page")
+    @PreAuthorize("hasAuthority('document:read')")
     public ResponseEntity<Page<Document>> searchDocumentsPage(
             @RequestParam String query,
             @RequestParam(defaultValue = "0") int page,
@@ -76,6 +79,7 @@ public class VectorSearchController {
      * @return 匹配的文档列表
      */
     @GetMapping("/documents/hybrid")
+    @PreAuthorize("hasAuthority('document:read')")
     public ResponseEntity<List<Document>> hybridSearch(
             @RequestParam String query,
             @RequestParam(defaultValue = "5") int maxResults,
@@ -94,6 +98,7 @@ public class VectorSearchController {
      * @return 相关段落列表
      */
     @GetMapping("/documents/{documentId}/segments")
+    @PreAuthorize("hasAuthority('document:read')")
     public ResponseEntity<List<String>> getRelevantSegments(
             @PathVariable Long documentId,
             @RequestParam String query,

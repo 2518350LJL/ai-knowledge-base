@@ -1,0 +1,16 @@
+[
+  {
+    "name": "java.sql.Driver",
+    "queryAllDeclaredMethods": true,
+    "queryAllPublicMethods": true
+  },
+  {
+    "name": "com.mysql.cj.jdbc.Driver",
+    "methods": [
+      {
+        "name": "<init>",
+        "parameterTypes": []
+      }
+    ]
+  }
+]

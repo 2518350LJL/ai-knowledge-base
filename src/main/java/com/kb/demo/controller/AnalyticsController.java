@@ -5,6 +5,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Map;
@@ -26,6 +27,7 @@ public class AnalyticsController {
      * 获取Dashboard统计数据
      */
     @GetMapping("/dashboard")
+    @PreAuthorize("hasAuthority('document:read')")
     public ResponseEntity<Map<String, Object>> getDashboardStats() {
         try {
             logger.info("接收Dashboard统计数据请求");
@@ -41,6 +43,7 @@ public class AnalyticsController {
      * 重置缓存统计
      */
     @PostMapping("/cache/reset")
+    @PreAuthorize("hasRole('ADMIN')")
     public ResponseEntity<Void> resetCacheStats() {
         try {
             logger.info("接收重置缓存统计请求");

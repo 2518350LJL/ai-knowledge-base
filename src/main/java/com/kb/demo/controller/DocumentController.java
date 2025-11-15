@@ -15,6 +15,7 @@ import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.time.LocalDateTime;
@@ -53,6 +54,7 @@ public class DocumentController {
      * @return 分页文档列表
      */
     @GetMapping
+    @PreAuthorize("hasAuthority('document:read')")
     public ResponseEntity<Page<Document>> getAllDocuments(
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "10") int size,
@@ -68,6 +70,7 @@ public class DocumentController {
     }
 
     @GetMapping("/{id}")
+    @PreAuthorize("hasAuthority('document:read')")
     public ResponseEntity<Document> getDocumentById(@PathVariable Long id) {
         Document document = documentService.getDocumentById(id);
         if (document == null) {
@@ -82,6 +85,7 @@ public class DocumentController {
      * @return 文档详细信息
      */
     @GetMapping("/{id}/details")
+    @PreAuthorize("hasAuthority('document:read')")
     public ResponseEntity<Document> getDocumentDetailsById(@PathVariable Long id) {
         Optional<Document> document = documentService.getDocumentDetailsById(id);
         if (document.isEmpty()) {
@@ -91,6 +95,7 @@ public class DocumentController {
     }
 
     @PostMapping
+    @PreAuthorize("hasAuthority('document:write')")
     public ResponseEntity<Document> createDocument(@RequestBody Document document) {
         Document savedDocument = documentService.saveDocument(document);
         return ResponseEntity.status(HttpStatus.CREATED).body(savedDocument);
@@ -102,6 +107,7 @@ public class DocumentController {
      * @return 创建的文档
      */
     @PostMapping("/with-categories-tags")
+    @PreAuthorize("hasAuthority('document:write')")
     public ResponseEntity<Document> createDocumentWithCategoriesAndTags(@RequestBody DocumentCreateDTO documentCreateDTO) {
         // 创建文档
         Document document = new Document();
@@ -132,6 +138,7 @@ public class DocumentController {
      * @return 更新后的文档
      */
     @PutMapping("/{id}")
+    @PreAuthorize("hasAuthority('document:write')")
     public ResponseEntity<Document> updateDocument(@PathVariable Long id, @RequestBody Document document) {
         Document existingDocument = documentService.getDocumentById(id);
         if (existingDocument == null) {
@@ -144,6 +151,7 @@ public class DocumentController {
     }
 
     @DeleteMapping("/{id}")
+    @PreAuthorize("hasAuthority('document:delete') or hasRole('ADMIN')")
     public ResponseEntity<Void> deleteDocument(@PathVariable Long id) {
         Document document = documentService.getDocumentById(id);
         if (document == null) {
@@ -161,6 +169,7 @@ public class DocumentController {
      * @return 匹配的文档列表
      */
     @GetMapping("/search/title")
+    @PreAuthorize("hasAuthority('document:read')")
     public ResponseEntity<List<Document>> searchDocumentsByTitle(@RequestParam String title) {
         List<Document> documents = documentService.searchDocumentsByTitle(title);
         return ResponseEntity.ok(documents);
@@ -172,6 +181,7 @@ public class DocumentController {
      * @return 匹配的文档列表
      */
     @GetMapping("/search/content")
+    @PreAuthorize("hasAuthority('document:read')")
     public ResponseEntity<List<Document>> searchDocumentsByContent(@RequestParam String content) {
         List<Document> documents = documentService.searchDocumentsByContent(content);
         return ResponseEntity.ok(documents);
@@ -184,6 +194,7 @@ public class DocumentController {
      * @return 操作结果
      */
     @PostMapping("/{id}/categories-tags")
+    @PreAuthorize("hasAuthority('document:write')")
     public ResponseEntity<Void> setDocumentCategoriesAndTags(
             @PathVariable Long id, 
             @RequestBody DocumentCategoryTagDTO documentCategoryTagDTO) {
@@ -204,6 +215,7 @@ public class DocumentController {
      * @return 分类ID列表
      */
     @GetMapping("/{id}/categories")
+    @PreAuthorize("hasAuthority('document:read')")
     public ResponseEntity<List<Long>> getDocumentCategoryIds(@PathVariable Long id) {
         Document document = documentService.getDocumentById(id);
         if (document == null) {
@@ -220,6 +232,7 @@ public class DocumentController {
      * @return 标签ID列表
      */
     @GetMapping("/{id}/tags")
+    @PreAuthorize("hasAuthority('document:read')")
     public ResponseEntity<List<Long>> getDocumentTagIds(@PathVariable Long id) {
         Document document = documentService.getDocumentById(id);
         if (document == null) {
@@ -236,6 +249,7 @@ public class DocumentController {
      * @return 分类名称列表
      */
     @GetMapping("/{id}/category-names")
+    @PreAuthorize("hasAuthority('document:read')")
     public ResponseEntity<List<String>> getDocumentCategoryNames(@PathVariable Long id) {
         Document document = documentService.getDocumentById(id);
         if (document == null) {
@@ -252,6 +266,7 @@ public class DocumentController {
      * @return 标签名称列表
      */
     @GetMapping("/{id}/tag-names")
+    @PreAuthorize("hasAuthority('document:read')")
     public ResponseEntity<List<String>> getDocumentTagNames(@PathVariable Long id) {
         Document document = documentService.getDocumentById(id);
         if (document == null) {
@@ -268,6 +283,7 @@ public class DocumentController {
      * @return 匹配的文档列表
      */
     @GetMapping("/category/{categoryId}")
+    @PreAuthorize("hasAuthority('document:read')")
     public ResponseEntity<List<Document>> getDocumentsByCategory(@PathVariable Long categoryId) {
         List<Document> documents = documentService.findDocumentsByCategory(categoryId);
         return ResponseEntity.ok(documents);
@@ -279,6 +295,7 @@ public class DocumentController {
      * @return 匹配的文档列表
      */
     @GetMapping("/tag/{tagId}")
+    @PreAuthorize("hasAuthority('document:read')")
     public ResponseEntity<List<Document>> getDocumentsByTag(@PathVariable Long tagId) {
         List<Document> documents = documentService.findDocumentsByTag(tagId);
         return ResponseEntity.ok(documents);
@@ -290,6 +307,7 @@ public class DocumentController {
      * @return 匹配的文档列表
      */
     @GetMapping("/categories")
+    @PreAuthorize("hasAuthority('document:read')")
     public ResponseEntity<List<Document>> getDocumentsByCategories(@RequestParam String categoryIds) {
         List<Long> ids = parseIds(categoryIds);
         List<Document> documents = documentService.findDocumentsByCategories(ids);
@@ -302,6 +320,7 @@ public class DocumentController {
      * @return 匹配的文档列表
      */
     @GetMapping("/tags")
+    @PreAuthorize("hasAuthority('document:read')")
     public ResponseEntity<List<Document>> getDocumentsByTags(@RequestParam String tagIds) {
         List<Long> ids = parseIds(tagIds);
         List<Document> documents = documentService.findDocumentsByTags(ids);
@@ -315,6 +334,7 @@ public class DocumentController {
      * @return 匹配的文档列表
      */
     @GetMapping("/date-range")
+    @PreAuthorize("hasAuthority('document:read')")
     public ResponseEntity<List<Document>> getDocumentsByDateRange(
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime startDate,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime endDate) {
@@ -338,6 +358,7 @@ public class DocumentController {
      * @return 匹配的文档分页列表
      */
     @GetMapping("/advanced-search")
+    @PreAuthorize("hasAuthority('document:read')")
     public ResponseEntity<Page<Document>> advancedSearch(
             @RequestParam(required = false) String title,
             @RequestParam(required = false) String content,
@@ -381,6 +402,7 @@ public class DocumentController {
      * @return 当前版本号
      */
     @GetMapping("/{id}/current-version")
+    @PreAuthorize("hasAuthority('document:read')")
     public ResponseEntity<Integer> getCurrentVersion(@PathVariable Long id) {
         Document document = documentService.getDocumentById(id);
         if (document == null) {
@@ -400,6 +422,7 @@ public class DocumentController {
      * @return 处理结果
      */
     @PostMapping("/vectorize/all")
+    @PreAuthorize("hasAuthority('document:write') or hasRole('ADMIN')")
     public ResponseEntity<Map<String, Object>> vectorizeAllDocuments() {
         try {
             int totalChunks = documentChunkService.processAllDocuments();
@@ -424,6 +447,7 @@ public class DocumentController {
      * @return 处理结果
      */
     @PostMapping("/{id}/vectorize")
+    @PreAuthorize("hasAuthority('document:write')")
     public ResponseEntity<Map<String, Object>> vectorizeDocument(@PathVariable Long id) {
         try {
             Document document = documentService.getDocumentById(id);

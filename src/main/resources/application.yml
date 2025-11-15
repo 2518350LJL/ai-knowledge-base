@@ -5,6 +5,11 @@ spring:
   application:
     name: ai-knowledge-base
   
+  # 启用虚拟线程（JDK 21+）
+  threads:
+    virtual:
+      enabled: true
+  
   # 数据库配置
   datasource:
     url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3307}/ai_knowledge_base?useUnicode=true&characterEncoding=UTF-8&connectionCollation=utf8mb4_unicode_ci&zeroDateTimeBehavior=convertToNull&useSSL=false&serverTimezone=UTC&allowPublicKeyRetrieval=true&useServerPrepStmts=true&cachePrepStmts=true&prepStmtCacheSize=250&prepStmtCacheSqlLimit=2048
@@ -100,3 +105,9 @@ langchain4j:
     max-context-tokens: 2000
     session-ttl-minutes: 15
     enable-persistence: false
+
+# JWT 配置
+jwt:
+  secret: ai-knowledge-base-secret-key-minimum-256-bits-required-for-hs256-algorithm
+  expiration: 86400000  # 24小时（毫秒）
+  refresh-expiration: 604800000  # 7天（毫秒）
