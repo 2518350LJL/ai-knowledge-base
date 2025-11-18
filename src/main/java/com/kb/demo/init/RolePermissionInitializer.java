@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.CommandLineRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -37,6 +38,7 @@ public class RolePermissionInitializer implements CommandLineRunner {
     private PasswordEncoder passwordEncoder;
     
     @Override
+    @Transactional
     public void run(String... args) throws Exception {
         // 初始化权限
         Permission documentRead = createPermissionIfNotExists("document:read", "读取文档");

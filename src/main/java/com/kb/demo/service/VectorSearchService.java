@@ -43,6 +43,9 @@ public class VectorSearchService {
     @Autowired
     private DocumentChunkRepository documentChunkRepository;
     
+    @Autowired
+    private MetricsService metricsService;
+    
     @Value("${spring.data.redis.host:localhost}")
     private String redisHost;
     
@@ -78,6 +81,10 @@ public class VectorSearchService {
     public List<Document> searchDocuments(String query, int maxResults, double minScore) {
         logger.info("✅ [向量检索] 开始向量检索，查询: {}, 最大结果数: {}, 最小相似度: {}", query, maxResults, minScore);
         logger.debug("Redis地址: {}:{}", redisHost, redisPort);
+        
+        // 记录向量检索请求
+        metricsService.recordVectorSearch();
+        var timer = metricsService.startVectorSearchTimer();
         
         try {
             // 创建嵌入模型
@@ -139,6 +146,10 @@ public class VectorSearchService {
             }
             
             logger.info("✅ [向量检索] 向量检索完成，找到 {} 个匹配文档", matchedDocuments.size());
+            
+            // 记录向量检索时间
+            metricsService.recordVectorSearchTime(timer);
+            
             return matchedDocuments;
         } catch (redis.clients.jedis.exceptions.JedisDataException e) {
             // Redis不支持RediSearch命令

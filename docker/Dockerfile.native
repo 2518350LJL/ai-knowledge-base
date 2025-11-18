@@ -1,0 +1,71 @@
+# ========================================
+# 多阶段构建 Dockerfile（GraalVM 原生镜像版本）
+# 优势：启动 < 50ms，内存占用 < 100MB
+# ========================================
+# 第一阶段：使用 GraalVM 构建原生镜像
+FROM ghcr.io/graalvm/native-image:ol8-java21-22 AS builder
+
+LABEL stage=builder
+
+WORKDIR /build
+
+# 复制 Maven 配置文件（利用 Docker 层缓存）
+COPY pom.xml .
+COPY mvnw .
+COPY .mvn .mvn
+
+# 下载依赖（此层会被缓存，除非 pom.xml 改变）
+RUN chmod +x ./mvnw && \
+    ./mvnw dependency:go-offline -B
+
+# 复制源代码
+COPY src ./src
+
+# 构建原生镜像（启用优化选项）
+RUN ./mvnw -Pnative native:compile -DskipTests -B && \
+    ls -lh /build/target/
+
+# ========================================
+# 第二阶段：运行时镜像（极小化）
+FROM alpine:latest
+
+LABEL maintainer="ai-knowledge-base-team"
+LABEL description="AI Knowledge Base Application - Native Edition (GraalVM)"
+LABEL version="1.0.0"
+
+WORKDIR /app
+
+# 创建非 root 用户运行应用（安全最佳实践）
+RUN addgroup -S spring && adduser -S spring -G spring
+
+# 安装运行时依赖（原生镜像需要 glibc）
+RUN apk add --no-cache \
+    libc6-compat \
+    libstdc++ \
+    curl \
+    tzdata && \
+    rm -rf /var/cache/apk/*
+
+# 设置时区
+ENV TZ=Asia/Shanghai
+RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone
+
+# 从构建阶段复制原生可执行文件
+COPY --from=builder /build/target/ai-knowledge-base /app/ai-knowledge-base
+
+# 修改所有者和权限
+RUN chown spring:spring /app/ai-knowledge-base && \
+    chmod +x /app/ai-knowledge-base
+
+# 切换到非 root 用户
+USER spring:spring
+
+# 暴露端口
+EXPOSE 8080
+
+# 健康检查
+HEALTHCHECK --interval=30s --timeout=10s --start-period=30s --retries=3 \
+    CMD curl -f http://localhost:8080/actuator/health || exit 1
+
+# 运行原生镜像
+ENTRYPOINT ["/app/ai-knowledge-base"]

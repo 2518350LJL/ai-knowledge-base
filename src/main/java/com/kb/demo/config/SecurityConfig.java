@@ -50,6 +50,7 @@ public class SecurityConfig {
                     "/api/auth/**",
                     "/api/public/**",
                     "/actuator/health",
+                    "/actuator/prometheus",  // Prometheus 指标采集
                     "/error"
                 ).permitAll()
                 // 关键：ASYNC 类型的请求（SSE 异步调度）也允许通过

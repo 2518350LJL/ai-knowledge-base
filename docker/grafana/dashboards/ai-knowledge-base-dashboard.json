@@ -1,0 +1,217 @@
+{
+  "dashboard": {
+    "id": null,
+    "uid": "ai-kb-main",
+    "title": "AI 知识库系统监控",
+    "tags": ["ai", "knowledge-base", "spring-boot"],
+    "timezone": "browser",
+    "schemaVersion": 16,
+    "version": 0,
+    "refresh": "10s",
+    "panels": [
+      {
+        "id": 1,
+        "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+        "type": "graph",
+        "title": "问答请求趋势 (QPS)",
+        "targets": [
+          {
+            "expr": "rate(kb_qa_total[1m])",
+            "legendFormat": "QPS",
+            "refId": "A"
+          }
+        ],
+        "yaxes": [
+          { "label": "请求/秒", "show": true },
+          { "show": false }
+        ]
+      },
+      {
+        "id": 2,
+        "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+        "type": "graph",
+        "title": "问答响应时间",
+        "targets": [
+          {
+            "expr": "kb_qa_response_time_seconds{quantile=\"0.5\"}",
+            "legendFormat": "P50",
+            "refId": "A"
+          },
+          {
+            "expr": "kb_qa_response_time_seconds{quantile=\"0.95\"}",
+            "legendFormat": "P95",
+            "refId": "B"
+          },
+          {
+            "expr": "kb_qa_response_time_seconds{quantile=\"0.99\"}",
+            "legendFormat": "P99",
+            "refId": "C"
+          }
+        ],
+        "yaxes": [
+          { "label": "秒", "show": true },
+          { "show": false }
+        ]
+      },
+      {
+        "id": 3,
+        "gridPos": { "h": 8, "w": 6, "x": 0, "y": 8 },
+        "type": "singlestat",
+        "title": "缓存命中率",
+        "targets": [
+          {
+            "expr": "kb_cache_hit_rate",
+            "refId": "A"
+          }
+        ],
+        "format": "percent",
+        "valueName": "current"
+      },
+      {
+        "id": 4,
+        "gridPos": { "h": 8, "w": 6, "x": 6, "y": 8 },
+        "type": "singlestat",
+        "title": "总问答次数",
+        "targets": [
+          {
+            "expr": "kb_qa_total",
+            "refId": "A"
+          }
+        ],
+        "format": "none",
+        "valueName": "current"
+      },
+      {
+        "id": 5,
+        "gridPos": { "h": 8, "w": 6, "x": 12, "y": 8 },
+        "type": "singlestat",
+        "title": "总文档数",
+        "targets": [
+          {
+            "expr": "kb_document_upload_total",
+            "refId": "A"
+          }
+        ],
+        "format": "none",
+        "valueName": "current"
+      },
+      {
+        "id": 6,
+        "gridPos": { "h": 8, "w": 6, "x": 18, "y": 8 },
+        "type": "singlestat",
+        "title": "向量检索次数",
+        "targets": [
+          {
+            "expr": "kb_vector_search_total",
+            "refId": "A"
+          }
+        ],
+        "format": "none",
+        "valueName": "current"
+      },
+      {
+        "id": 7,
+        "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+        "type": "graph",
+        "title": "模型使用分布",
+        "targets": [
+          {
+            "expr": "kb_model_usage_total",
+            "legendFormat": "{{model}}",
+            "refId": "A"
+          }
+        ],
+        "stack": true
+      },
+      {
+        "id": 8,
+        "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+        "type": "graph",
+        "title": "评分分布 (1-5分)",
+        "targets": [
+          {
+            "expr": "kb_rating_distribution",
+            "legendFormat": "{{rating}}星",
+            "refId": "A"
+          }
+        ],
+        "bars": true,
+        "lines": false
+      },
+      {
+        "id": 9,
+        "gridPos": { "h": 8, "w": 12, "x": 0, "y": 24 },
+        "type": "graph",
+        "title": "JVM 堆内存使用",
+        "targets": [
+          {
+            "expr": "jvm_memory_used_bytes{area=\"heap\"}",
+            "legendFormat": "已使用",
+            "refId": "A"
+          },
+          {
+            "expr": "jvm_memory_max_bytes{area=\"heap\"}",
+            "legendFormat": "最大值",
+            "refId": "B"
+          }
+        ],
+        "yaxes": [
+          { "label": "字节", "format": "bytes", "show": true },
+          { "show": false }
+        ]
+      },
+      {
+        "id": 10,
+        "gridPos": { "h": 8, "w": 12, "x": 12, "y": 24 },
+        "type": "graph",
+        "title": "GC 停顿时间",
+        "targets": [
+          {
+            "expr": "rate(jvm_gc_pause_seconds_sum[1m])",
+            "legendFormat": "{{gc}} {{action}}",
+            "refId": "A"
+          }
+        ],
+        "yaxes": [
+          { "label": "秒", "show": true },
+          { "show": false }
+        ]
+      },
+      {
+        "id": 11,
+        "gridPos": { "h": 8, "w": 12, "x": 0, "y": 32 },
+        "type": "graph",
+        "title": "HTTP 请求速率",
+        "targets": [
+          {
+            "expr": "rate(http_server_requests_seconds_count[1m])",
+            "legendFormat": "{{uri}} {{method}} {{status}}",
+            "refId": "A"
+          }
+        ]
+      },
+      {
+        "id": 12,
+        "gridPos": { "h": 8, "w": 12, "x": 12, "y": 32 },
+        "type": "graph",
+        "title": "CPU & 线程",
+        "targets": [
+          {
+            "expr": "process_cpu_usage * 100",
+            "legendFormat": "CPU使用率(%)",
+            "refId": "A"
+          },
+          {
+            "expr": "jvm_threads_live_threads",
+            "legendFormat": "活跃线程数",
+            "refId": "B"
+          }
+        ]
+      }
+    ],
+    "time": {
+      "from": "now-1h",
+      "to": "now"
+    }
+  }
+}

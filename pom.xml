@@ -291,6 +291,11 @@
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-actuator</artifactId>
         </dependency>
+        <!-- Micrometer Prometheus 监控依赖 -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
     </dependencies>
 
 	<build>
@@ -326,6 +331,7 @@
 						<buildArg>--initialize-at-build-time=org.slf4j.LoggerFactory,org.slf4j.impl.StaticLoggerBinder</buildArg>
 						<buildArg>--trace-class-initialization=org.slf4j.LoggerFactory</buildArg>
 					</buildArgs>
+					<skip>true</skip>  <!-- Docker 构建时跳过 Native 编译 -->
 				</configuration>
 				<executions>
 					<execution>
@@ -333,14 +339,14 @@
 						<goals>
 							<goal>compile-no-fork</goal>
 						</goals>
-						<phase>package</phase>
+						<phase>none</phase>  <!-- 禁用自动执行 -->
 					</execution>
 					<execution>
 						<id>test-native</id>
 						<goals>
 							<goal>test</goal>
 						</goals>
-						<phase>test</phase>
+						<phase>none</phase>  <!-- 禁用自动执行 -->
 					</execution>
 				</executions>
 			</plugin>

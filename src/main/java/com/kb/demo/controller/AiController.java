@@ -1,6 +1,7 @@
 package com.kb.demo.controller;
 
 import com.kb.demo.service.AiService;
+import com.kb.demo.service.MetricsService;
 import com.kb.demo.service.ResponseEvaluationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -30,6 +31,9 @@ public class AiController {
     
     @Autowired
     private ResponseEvaluationService responseEvaluationService;
+    
+    @Autowired
+    private MetricsService metricsService;
 
     private final ExecutorService executor = new DelegatingSecurityContextExecutorService(
         Executors.newCachedThreadPool()
@@ -41,11 +45,22 @@ public class AiController {
         String sessionId = request.get("sessionId");
         String model = request.get("model"); // 可选参数，不指定则使用默认模型
         
+        // 记录问答请求
+        metricsService.recordQARequest();
+        var timer = metricsService.startQATimer();
+        
+        Map<String, Object> result;
         if (model != null && !model.isEmpty()) {
-            return aiService.askQuestion(question, sessionId, model);
+            metricsService.recordModelUsage(model);
+            result = aiService.askQuestion(question, sessionId, model);
         } else {
-            return aiService.askQuestion(question, sessionId);
+            result = aiService.askQuestion(question, sessionId);
         }
+        
+        // 记录响应时间
+        metricsService.recordQAResponseTime(timer);
+        
+        return result;
     }
 
     @PostMapping(value = "/ask-stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
@@ -56,6 +71,12 @@ public class AiController {
         String model = request.get("model"); // 可选参数，不指定则使用默认模型
         
         logger.info("收到流式请求 - 问题: {}, 会话ID: {}, 模型: {}", question, sessionId, model);
+        
+        // 记录问答请求和模型使用
+        metricsService.recordQARequest();
+        if (model != null && !model.isEmpty()) {
+            metricsService.recordModelUsage(model);
+        }
         
         SseEmitter emitter = new SseEmitter(Long.MAX_VALUE);
         
@@ -114,6 +135,9 @@ public class AiController {
             
             var evaluation = responseEvaluationService.evaluateAnswer(
                     sessionId, question, answer, model, responseTime, retrievedDocCount);
+            
+            // 记录评分分布
+            metricsService.recordRating(evaluation.getOverallScore().intValue());
             
             logger.info("问答评估保存: evaluationId={}, 综合评分={}", evaluation.getId(), evaluation.getOverallScore());
             

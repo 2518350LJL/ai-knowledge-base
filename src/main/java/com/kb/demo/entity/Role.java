@@ -1,5 +1,6 @@
 package com.kb.demo.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 import java.util.HashSet;
@@ -31,6 +32,7 @@ public class Role {
     private Set<Permission> permissions = new HashSet<>();
     
     @ManyToMany(mappedBy = "roles")
+    @JsonIgnore
     private Set<User> users = new HashSet<>();
     
     @Column(name = "created_at")

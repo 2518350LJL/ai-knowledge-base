@@ -1,0 +1,83 @@
+groups:
+  - name: ai_knowledge_base_alerts
+    interval: 30s
+    rules:
+      # 应用健康检查告警
+      - alert: ApplicationDown
+        expr: up{job="ai-knowledge-base"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "AI 知识库应用宕机"
+          description: "应用 {{ $labels.instance }} 已经宕机超过1分钟"
+      
+      # 高响应时间告警
+      - alert: HighResponseTime
+        expr: http_server_requests_seconds{quantile="0.95"} > 2
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "响应时间过高"
+          description: "P95响应时间超过2秒: {{ $value }}s"
+      
+      # 高错误率告警
+      - alert: HighErrorRate
+        expr: rate(http_server_requests_seconds_count{status=~"5.."}[5m]) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "5xx错误率过高"
+          description: "5xx错误率: {{ $value }}/s"
+      
+      # JVM 内存使用告警
+      - alert: HighJvmMemoryUsage
+        expr: (jvm_memory_used_bytes{area="heap"} / jvm_memory_max_bytes{area="heap"}) > 0.85
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "JVM堆内存使用率过高"
+          description: "JVM堆内存使用率: {{ $value | humanizePercentage }}"
+      
+      # 缓存命中率低告警
+      - alert: LowCacheHitRate
+        expr: kb_cache_hit_rate < 30
+        for: 10m
+        labels:
+          severity: info
+        annotations:
+          summary: "缓存命中率过低"
+          description: "缓存命中率: {{ $value }}%"
+      
+      # 问答评分低告警
+      - alert: LowQualityAnswers
+        expr: avg(kb_rating_distribution) < 3
+        for: 15m
+        labels:
+          severity: info
+        annotations:
+          summary: "问答质量下降"
+          description: "平均评分: {{ $value }}"
+      
+      # CPU使用率高告警
+      - alert: HighCpuUsage
+        expr: process_cpu_usage > 0.8
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "CPU使用率过高"
+          description: "CPU使用率: {{ $value | humanizePercentage }}"
+      
+      # 线程池使用率高告警
+      - alert: HighThreadPoolUsage
+        expr: (executor_active_threads / executor_pool_size) > 0.9
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "线程池使用率过高"
+          description: "线程池使用率: {{ $value | humanizePercentage }}"

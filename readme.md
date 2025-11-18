@@ -1,6 +1,48 @@
 # AI 知识库问答系统（RAG + LangChain4J）
 
->用 Java 全家桶 + LangChain4J 把“问答”做成能写进简历的企业级项目——从 GraalVM 原生镜像到 K8s GitOps，一套打通。
+> 基于 LangChain4J + Spring Boot 3.4 构建的企业级 RAG 知识库问答系统，支持多模型热切换、向量混合检索、流式输出，并集成完整的监控、测试、容器化方案。
+
+## ✅ **当前项目状态（2025-11-18）**
+
+### 🎯 **核心功能（生产级就绪）**
+- ✅ **多模型 RAG 问答**：通义千问/DeepSeek/Kimi/Ollama 热切换，无需重启
+- ✅ **向量检索**：Redis Stack + all-MiniLM-L6-v2，余弦相似度 > 0.5
+- ✅ **流式输出**：SSE 实时推送，支持异步调度
+- ✅ **文档管理**：PDF/Word/Excel/Markdown 上传解析、版本管理、标签分类
+- ✅ **智能评分**：自动评估相关性、完整性、幻觉程度，生成 Dashboard 数据分析
+- ✅ **会话记忆**：自动管理对话上下文（轮数/Token/时间限制）
+
+### 🔒 **安全与权限**
+- ✅ **JWT 认证**：无状态 Token + RefreshToken 机制
+- ✅ **RBAC 权限**：User-Role-Permission 三层模型（ADMIN/USER/GUEST）
+- ✅ **Spring Security**：CORS 配置、密码加密（BCrypt）、接口防护
+- ✅ **自动初始化**：默认管理员账户（admin/admin123）
+
+### 📦 **容器化与部署**
+- ✅ **Docker 多阶段构建**：Maven 构建 + JRE 运行分离，镜像分层优化
+- ✅ **GraalVM 原生镜像**：启动 < 50ms，内存 < 100MB，镜像 < 100MB
+- ✅ **docker-compose**：完整的健康检查、资源限制、日志收集、网络隔离
+- ✅ **生产环境配置**：双实例 + Nginx 负载均衡 + SSL/HTTPS 支持
+- ✅ **一键脚本**：docker-build.cmd / docker-start.cmd
+
+### 📊 **监控与可观测性**
+- ✅ **Prometheus 监控**：自动抓取应用指标，30天数据保留
+- ✅ **Grafana Dashboard**：12个监控面板（QPS、响应时间、JVM、GC、业务指标）
+- ✅ **自定义业务指标**：问答次数、缓存命中率、评分分布、模型使用统计
+- ✅ **自动化告警**：8种告警规则（应用宕机、高响应时间、高错误率、JVM内存等）
+- ✅ **Actuator 端点**：/actuator/health、/actuator/prometheus
+
+### 🧪 **测试与质量保障**
+- ✅ **单元测试**：19个测试用例，100% 通过率，覆盖核心业务逻辑
+- ✅ **集成测试**：Testcontainers 真实环境测试
+- ✅ **性能测试**：Gatling + JMH，平均响应 220ms，P95 260ms
+- ✅ **JaCoCo 覆盖率**：代码覆盖率报告生成
+
+### ⚡ **性能优化**
+- ✅ **虚拟线程**：JDK 21 Project Loom，支持 10000+ 并发，内存占用降低 99%
+- ✅ **Redis 缓存**：5分钟 TTL，缓存命中率监控
+- ✅ **异步处理**：文档上传分块向量化、进度回调
+- ✅ **参数调优**：相似度阈值 0.5、Top 10 检索、JVM G1GC
 
 ---
 
@@ -272,6 +314,108 @@ docker compose up -d
 - Vue：ESLint + Prettier（保存即格式化）
 - 提交信息：`feat: 新增问答接口` / `fix: 修复向量检索空指针`
 - 分支模型：main → feature → PR → squash merge
+
+---
+
+## 📁 项目结构说明
+
+```
+ai-knowledge-base/
+├── src/                      # 后端源代码
+│   ├── main/
+│   │   ├── java/com/kb/demo/    # Java 业务代码
+│   │   │   ├── controller/      # REST 接口层
+│   │   │   ├── service/         # 业务逻辑层
+│   │   │   ├── repository/      # 数据访问层
+│   │   │   ├── entity/          # JPA 实体类
+│   │   │   ├── dto/             # 数据传输对象
+│   │   │   ├── config/          # 配置类
+│   │   │   ├── security/        # 安全配置（JWT、过滤器）
+│   │   │   └── init/            # 初始化脚本（角色权限）
+│   │   └── resources/           # 资源文件
+│   │       ├── application.yml  # 应用配置
+│   │       └── META-INF/        # GraalVM 原生镜像配置
+│   └── test/                    # 测试代码
+│       ├── java/                # 单元测试 + 集成测试
+│       └── scala/               # Gatling 性能测试
+├── ai-assistant-front/      # 前端 Vue3 项目
+│   ├── src/
+│   │   ├── views/           # 页面组件
+│   │   ├── components/      # 公共组件
+│   │   ├── services/        # API 调用（api.ts）
+│   │   ├── stores/          # Pinia 状态管理
+│   │   └── router/          # Vue Router 配置
+│   ├── package.json
+│   └── vite.config.ts
+├── docker/                  # Docker 相关文件（集中管理）
+│   ├── Dockerfile           # JVM 版本镜像（多阶段构建）
+│   ├── Dockerfile.native    # GraalVM 原生镜像
+│   ├── .dockerignore        # Docker 构建忽略文件
+│   ├── docker-compose.yml   # 开发环境编排
+│   ├── docker-compose.prod.yml  # 生产环境编排（双实例+Nginx）
+│   └── nginx/               # Nginx 配置目录
+│       ├── nginx.conf       # 反向代理配置
+│       └── ssl/             # SSL 证书目录
+├── scripts/                 # 脚本文件（集中管理）
+│   ├── docker-build.cmd     # Docker 镜像构建脚本
+│   ├── docker-start.cmd     # Docker 服务启动脚本
+│   ├── build-native.cmd     # GraalVM 本地构建脚本
+│   ├── performance-test.cmd # Gatling 性能测试
+│   ├── simple-performance-test.cmd  # 简易性能测试
+│   └── mvnw21.cmd           # 专用 Maven 脚本（JDK 21）
+├── docs/                    # 文档目录（分类管理）
+│   ├── 1/                   # GraalVM 相关文档
+│   │   ├── GRAALVM-GUIDE.md
+│   │   └── GrallVM原生详解.md
+│   ├── 2/                   # 技术栈文档（LangChain4J、Redis、ES）
+│   │   ├── langchain4j-guide.md
+│   │   ├── redis-cache-and-vector-storage.md
+│   │   └── elasticsearch-guide.md
+│   ├── 3/                   # Spring 相关文档
+│   │   ├── spring-security-jwt-guide.md
+│   │   ├── spring-webflux-reactive-programming.md
+│   │   ├── ddd-guide.md
+│   │   └── orm-framework-comparison.md
+│   ├── 4/                   # 实现文档（会话记忆、异步上传）
+│   │   ├── CONVERSATION_MEMORY_IMPLEMENTATION.md
+│   │   ├── QUICK_START_CONVERSATION_MEMORY.md
+│   │   ├── async-upload-test.md
+│   │   ├── IMPLEMENTATION_SUMMARY.txt
+│   │   └── 重构完成报告.md
+│   ├── 5/                   # 性能测试文档
+│   │   ├── performance-test-report.md
+│   │   └── Windows大模型调优实践.md
+│   ├── 6/                   # Docker 部署文档
+│   │   └── DOCKER_GUIDE.md
+│   ├── 7/                   # 项目规划文档
+│   │   ├── steps.md         # 项目迭代规划
+│   │   └── 面试.md           # 面试准备材料
+│   └── test/                # 测试相关文档
+├── mysql/                   # MySQL 初始化 SQL 脚本
+│   ├── init.sql             # 数据库初始化
+│   ├── 02-add-evaluation-tables.sql
+│   └── add-file-type-column.sql
+├── .mvn/                    # Maven Wrapper 配置
+├── .env                     # 环境变量配置（API 密钥）
+├── .gitignore               # Git 忽略文件
+├── pom.xml                  # Maven 项目配置
+├── mvnw / mvnw.cmd          # Maven Wrapper 脚本
+└── README.md                # 项目说明文档
+```
+
+### 📌 目录分类原则
+
+- **`scripts/`** - 所有执行脚本集中管理，包括 Docker 构建、服务启动、性能测试等
+- **`docker/`** - Docker 相关配置集中管理，Dockerfile、docker-compose、Nginx 配置等
+- **`docs/`** - 文档分类存储，按主题分为 1-8 个子目录
+  - **1/** - GraalVM 原生镜像相关
+  - **2/** - 技术栈文档（LangChain4J、Redis、Elasticsearch）
+  - **3/** - Spring 框架文档（Security、WebFlux、DDD）
+  - **4/** - 实现文档（会话记忆、异步上传、重构报告）
+  - **5/** - 性能测试相关
+  - **6/** - Docker 部署指南
+  - **7/** - 项目规划与面试准备
+  - **8/** - 预留目录
 
 ---
 

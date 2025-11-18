@@ -39,6 +39,9 @@ public class DocumentProcessingService {
     @Autowired
     private UploadProgressRepository uploadProgressRepository;
     
+    @Autowired
+    private MetricsService metricsService;
+    
     /**
      * 异步处理文件上传（不阻塞主线程）
      * @param file 上传的文件
@@ -47,6 +50,9 @@ public class DocumentProcessingService {
     public String uploadFileAsync(MultipartFile file) {
         // 生成唯一的上传ID
         String uploadId = UUID.randomUUID().toString();
+        
+        // 记录文档上传
+        metricsService.recordDocumentUpload();
         
         // 立即创建上传进度记录（在启动异步线程之前）
         UploadProgress progress = new UploadProgress();
@@ -70,6 +76,8 @@ public class DocumentProcessingService {
      */
     @Async("taskExecutor")  // 使用线程池，不阻塞主线程
     public void processFileAsync(String uploadId, MultipartFile file) {
+        var timer = metricsService.startDocumentProcessingTimer();
+        
         try {
             // 等待2秒，确保前端有足够时间开始轮询并看到初始进度
             // 避免前端还在等待HTTP响应时，后端已经处理完成
@@ -124,6 +132,9 @@ public class DocumentProcessingService {
             updateProgress(uploadId, UploadProgress.UploadStatus.COMPLETED, 100);
             logger.info("✅ 文件处理完成: uploadId={}, fileName={}, chunks={}", 
                     uploadId, file.getOriginalFilename(), chunkCount);
+            
+            // 记录文档处理时间
+            metricsService.recordDocumentProcessingTime(timer);
             
         } catch (Exception e) {
             logger.error("文件处理失败: uploadId={}", uploadId, e);
