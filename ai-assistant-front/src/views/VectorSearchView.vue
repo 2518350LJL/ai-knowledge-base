@@ -194,7 +194,7 @@ const performSearch = async () => {
       );
     }
     
-    searchResults.value = results;
+    searchResults.value = results as any;
   } catch (error) {
     console.error('搜索失败:', error);
     alert('搜索失败，请稍后重试');
@@ -228,7 +228,7 @@ const findRelevantSegments = async (document: any) => {
       3 // 最多返回3个相关段落
     );
     
-    relevantSegments[documentId] = segments;
+    relevantSegments[documentId] = segments as any;
   } catch (error) {
     console.error('获取相关段落失败:', error);
     alert('获取相关段落失败，请稍后重试');

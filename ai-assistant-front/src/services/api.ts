@@ -399,6 +399,11 @@ export const documentApi = {
     if (params.direction) searchParams.direction = params.direction;
 
     return api.get('/documents/advanced-search', { params: searchParams });
+  },
+  
+  // 重建向量索引
+  rebuildVectorIndex: () => {
+    return api.post('/documents/rebuild-vector-index');
   }
 };
 

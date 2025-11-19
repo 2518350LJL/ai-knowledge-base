@@ -248,12 +248,12 @@ const fetchVersions = async () => {
   loading.value = true;
   try {
     const response = await documentApi.getDocumentVersions(props.documentId);
-    versions.value = response || [];
+    versions.value = (response as any) || [];
     
     // 获取当前版本号
     try {
       const currentVersionResponse = await documentApi.getCurrentVersion(props.documentId);
-      currentVersion.value = currentVersionResponse || 0;
+      currentVersion.value = (currentVersionResponse as any) || 0;
     } catch (error) {
       console.error('获取当前版本号失败:', error);
       currentVersion.value = 0;
@@ -325,7 +325,7 @@ const compareVersion = async (version: DocumentVersion) => {
       currentVersion.value
     );
     
-    compareResult.value = response || '无差异';
+    compareResult.value = (response as any) || '无差异';
     showCompareModal.value = true;
   } catch (error) {
     message.error('比较版本失败');

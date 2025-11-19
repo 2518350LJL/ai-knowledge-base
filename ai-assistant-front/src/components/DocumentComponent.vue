@@ -15,6 +15,12 @@
           </template>
           上传文件
         </n-button>
+        <n-button type="warning" @click="confirmRebuildIndex">
+          <template #icon>
+            <n-icon><refresh-outline /></n-icon>
+          </template>
+          重建向量索引
+        </n-button>
       </n-space>
     </div>
     
@@ -225,6 +231,30 @@
         </n-space>
       </template>
     </n-modal>
+    
+    <!-- 重建向量索引确认对话框 -->
+    <n-modal
+      v-model:show="showRebuildModal"
+      preset="dialog"
+      title="确认重建向量索引"
+      positive-text="确认重建"
+      negative-text="取消"
+      :positive-button-props="{ loading: rebuilding }"
+      @positive-click="rebuildVectorIndex"
+      @negative-click="showRebuildModal = false"
+    >
+      <n-space vertical>
+        <p>此操作将执行以下步骤：</p>
+        <ul style="margin: 0; padding-left: 20px;">
+          <li>清空 Redis 中的旧向量索引</li>
+          <li>重新处理所有文档并生成向量数据</li>
+          <li>确保数据库与向量库数据同步</li>
+        </ul>
+        <p style="color: #f0a020; margin-top: 8px;">
+          <strong>⚠️ 警告：</strong>此操作可能需要较长时间，建议在系统空闲时执行。
+        </p>
+      </n-space>
+    </n-modal>
   </div>
 </template>
 
@@ -275,6 +305,8 @@ const showAddModal = ref(false);
 const showUploadModal = ref(false);
 const showDeleteModal = ref(false);
 const showVersionModal = ref(false);
+const showRebuildModal = ref(false);
+const rebuilding = ref(false);
 const editingDocument = ref<Document | null>(null);
 const documentToDelete = ref<Document | null>(null);
 const selectedDocument = ref<Document | null>(null);
@@ -297,10 +329,10 @@ const searchForm = reactive({
 });
 
 // 分类选项
-const categoryOptions = ref([]);
+const categoryOptions = ref<Array<{ id: number; label: string; value: string }>>([]);
 
 // 标签选项
-const tagOptions = ref([]);
+const tagOptions = ref<Array<{ id: number; label: string; value: string }>>([]);
 
 // 文件类型选项
 const fileTypeOptions = ref([
@@ -435,8 +467,8 @@ const fetchDocuments = async (isSearch = false) => {
       searchParams.direction = pagination.direction;
       
       response = await documentApi.advancedSearch(searchParams);
-      documents.value = response.content || [];
-      pagination.total = response.totalElements || 0;
+      documents.value = (response as any).content || [];
+      pagination.total = (response as any).totalElements || 0;
     } else {
       // 获取分页文档列表
       response = await documentApi.getAllDocuments({
@@ -446,8 +478,8 @@ const fetchDocuments = async (isSearch = false) => {
         direction: pagination.direction
       });
       // 后端返回的是Page<Document>对象
-      documents.value = response.content || [];
-      pagination.total = response.totalElements || 0;
+      documents.value = (response as any).content || [];
+      pagination.total = (response as any).totalElements || 0;
     }
   } catch (error) {
     message.error('获取文档列表失败');
@@ -490,7 +522,7 @@ const handlePageSizeChange = (pageSize: number) => {
 };
 
 // 处理文件上传成功
-const handleUploadSuccess = (documents) => {
+const handleUploadSuccess = (documents: any) => {
   message.success('文件上传成功');
   showUploadModal.value = false;
   // 刷新文档列表
@@ -498,7 +530,7 @@ const handleUploadSuccess = (documents) => {
 };
 
 // 处理文件上传错误
-const handleUploadError = (error) => {
+const handleUploadError = (error: any) => {
   message.error('文件上传失败');
   console.error('文件上传错误:', error);
 };
@@ -596,6 +628,36 @@ const formatDate = (dateString: string) => {
     hour: '2-digit',
     minute: '2-digit'
   });
+};
+
+// 确认重建向量索引
+const confirmRebuildIndex = () => {
+  showRebuildModal.value = true;
+};
+
+// 重建向量索引
+const rebuildVectorIndex = async () => {
+  rebuilding.value = true;
+  try {
+    const response = await documentApi.rebuildVectorIndex() as any;
+    if (response.success) {
+      message.success(`${response.message}，共处理 ${response.totalChunks} 个文档块`);
+    } else {
+      message.error(response.message || '重建失败');
+    }
+  } catch (error: any) {
+    console.error('重建向量索引错误:', error);
+    // 根据规范，对于可能因未登录导致的401/403错误，静默失败并记录日志
+    if (error.response && (error.response.status === 401 || error.response.status === 403)) {
+      console.warn('重建向量索引权限不足或未登录，错误已忽略');
+      message.warning('操作需要管理员权限，请先登录');
+    } else {
+      message.error('重建向量索引失败，请稍后重试');
+    }
+  } finally {
+    rebuilding.value = false;
+    showRebuildModal.value = false;
+  }
 };
 
 onMounted(() => {

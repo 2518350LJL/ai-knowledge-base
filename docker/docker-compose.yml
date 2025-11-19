@@ -278,12 +278,17 @@ networks:
 
 volumes:
   mysql-data:
-    driver: local
+    external: true
+    name: docker_mysql-data
   redis-data:
-    driver: local
+    external: true
+    name: docker_redis-data
   es-data:
-    driver: local
+    external: true
+    name: docker_es-data
   prometheus-data:
-    driver: local
+    external: true
+    name: docker_prometheus-data
   grafana-data:
-    driver: local
+    external: true
+    name: docker_grafana-data

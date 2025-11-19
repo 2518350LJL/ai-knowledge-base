@@ -164,6 +164,33 @@ public class DocumentController {
     }
     
     /**
+     * 全量重建Redis向量索引（清理孤立数据）
+     * 警告：此操作会清空Redis中的所有向量数据并重新生成，耗时较长
+     * @return 重建结果
+     */
+    @PostMapping("/rebuild-vector-index")
+    @PreAuthorize("hasRole('ADMIN')")
+    public ResponseEntity<Map<String, Object>> rebuildVectorIndex() {
+        try {
+            int totalChunks = documentChunkService.rebuildAllVectorIndex();
+            
+            Map<String, Object> response = new HashMap<>();
+            response.put("success", true);
+            response.put("message", "全量重建完成");
+            response.put("totalChunks", totalChunks);
+            response.put("info", "已清理旧的向量索引并重新生成 " + totalChunks + " 个文档块的向量数据");
+            
+            return ResponseEntity.ok(response);
+        } catch (Exception e) {
+            Map<String, Object> response = new HashMap<>();
+            response.put("success", false);
+            response.put("message", "重建失败: " + e.getMessage());
+            
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(response);
+        }
+    }
+    
+    /**
      * 根据标题搜索文档
      * @param title 标题关键词
      * @return 匹配的文档列表

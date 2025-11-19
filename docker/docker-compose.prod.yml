@@ -246,10 +246,13 @@ networks:
 
 volumes:
   mysql-data:
-    driver: local
+    external: true
+    name: docker_mysql-data
   redis-data:
-    driver: local
+    external: true
+    name: docker_redis-data
   es-data:
-    driver: local
+    external: true
+    name: docker_es-data
   nginx-logs:
     driver: local

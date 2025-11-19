@@ -37,6 +37,10 @@ public class JwtTokenProvider {
      */
     public String generateToken(UserDetails userDetails) {
         Map<String, Object> claims = new HashMap<>();
+        // 添加角色信息到 Token 中
+        claims.put("roles", userDetails.getAuthorities().stream()
+                .map(authority -> authority.getAuthority())
+                .toList());
         return createToken(claims, userDetails.getUsername(), expiration);
     }
     

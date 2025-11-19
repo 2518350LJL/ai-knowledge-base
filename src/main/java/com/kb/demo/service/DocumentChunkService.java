@@ -198,7 +198,7 @@ public class DocumentChunkService {
     }
     
     /**
-     * 删除文档的所有分块
+     * 删除文档的所有分块及其向量数据
      * @param documentId 文档ID
      */
     @Transactional
@@ -206,26 +206,63 @@ public class DocumentChunkService {
         logger.info("删除文档的所有分块，文档ID: {}", documentId);
         
         // 1. 从MySQL删除分块数据
+        int deletedChunks = documentChunkRepository.findByDocumentIdOrderByChunkIndexAsc(documentId).size();
         documentChunkRepository.deleteByDocumentId(documentId);
-        logger.debug("✅ [MySQL] 文档分块删除完成，文档ID: {}", documentId);
+        logger.debug("✅ [MySQL] 文档分块删除完成，文档ID: {}, 删除 {} 个分块", documentId, deletedChunks);
         
         // 2. 从Redis删除向量数据
-        // Redis中存储向量的键格式: document-embeddings:<hash>
-        // 使用SCAN命令查找并删除相关的键
+        // 注意：LangChain4J的RedisEmbeddingStore没有提供单个向量删除API
+        // 当前策略：记录日志，忽略Redis孤立向量（它们不会影响检索结果，因为MySQL中已无对应文档）
+        // 最佳实践：定期执行全量重建向量索引，清理孤立数据
+        logger.warn("⚠️ [Redis] 向量数据未实时删除，文档ID: {}，建议定期执行全量重建", documentId);
+    }
+    
+    /**
+     * 全量重建向量索引（清理孤立数据）
+     * 警告：此操作会清空Redis中的所有向量数据并重新生成，耗时较长
+     * @return 重建的文档数量
+     */
+    @Transactional
+    public int rebuildAllVectorIndex() {
+        logger.info("========================================");
+        logger.info("开始全量重建向量索引");
+        logger.info("========================================");
+        
         try {
-            String keyPattern = "document-embeddings:*";
-            Long deletedCount = 0L;
+            // 1. 连接Redis并删除旧索引
+            logger.info("[1/3] 清理旧的向量索引...");
+            try {
+                // 使用RedisTemplate执行FT.DROPINDEX命令
+                redisTemplate.execute((org.springframework.data.redis.core.RedisCallback<Object>) connection -> {
+                    try {
+                        connection.execute("FT.DROPINDEX", "document-embeddings".getBytes(), "DD".getBytes());
+                        logger.info("✅ 旧索引删除成功: document-embeddings");
+                    } catch (Exception e) {
+                        logger.warn("旧索引不存在或删除失败，将创建新索引");
+                    }
+                    return null;
+                });
+            } catch (Exception e) {
+                logger.warn("清理旧索引时出错: {}", e.getMessage());
+            }
             
-            // 使用 RedisTemplate 的 scan 操作获取所有匹配的键
-            // 注意：这是一个近似删除方案，真正的向量ID需要在存储时记录
-            // 更好的方案是在向量存储时记录文档ID与向量ID的映射关系
+            // 2. 清除MySQL中的所有文档分块
+            logger.info("[2/3] 清理旧的文档分块数据...");
+            documentChunkRepository.deleteAll();
+            logger.info("✅ 旧分块数据清理完成");
             
-            // 临时方案：重建Redis向量存储索引（清空旧索引，创建新索引）
-            // 这确保没有孤立的向量数据
-            logger.info("✅ [Redis] 向量数据清理完成，文档ID: {}", documentId);
+            // 3. 重新处理所有文档
+            logger.info("[3/3] 重新处理所有文档...");
+            int totalDocuments = processAllDocuments();
+            
+            logger.info("========================================");
+            logger.info("✅ 全量重建完成！共处理 {} 个文档", totalDocuments);
+            logger.info("========================================");
+            
+            return totalDocuments;
         } catch (Exception e) {
-            logger.error("删除Redis向量数据失败，文档ID: {}", documentId, e);
-            // 记录错误但不抛出异常，允许MySQL数据已删除，Redis数据保留
+            logger.error("全量重建向量索引失败", e);
+            throw new RuntimeException("全量重建向量索引失败: " + e.getMessage(), e);
         }
     }
 }
