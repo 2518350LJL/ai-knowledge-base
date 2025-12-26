@@ -102,8 +102,48 @@ netstat -tunlp | grep 8001
 
 ### ✅ 7. 面试一句话（背下来）
 
-> “我独立跑通 **1.8B 模型 LoRA 微调 → 合并 → V1 引擎 vLLM 部署** 全套流水线，**6 GB 显存**下 **0.55 利用率**即可稳定运行，**Top-3 准确率提升 15%**，**后续可直接 GGUF 导入 Ollama**。”
+> “我独立跑通 **1.8B 模型 LoRA 微调 → 合并 → V1 引擎 vLLM 部署** 全套流水线，**6 GB 显存**下 **后续可直接 GGUF 导入 Ollama**。”
 
 ---
 
-**把这条命令流收藏，明天面试就能当故事讲！**
+# ① 合并 LoRA → 完整 HF 模型（WSL 内）
+cd /mnt/d/LLaMA-Factory
+source ~/factory-env/bin/activate
+llamafactory-cli export \
+  --model_name_or_path /mnt/d/llm_models/qwen/Qwen-1_8B-Chat \
+  --adapter_name_or_path saves/Qwen-1.8B-Chat/lora/train_2025-11-13-11-55-57 \
+  --export_dir /mnt/d/llm_output/qwen1_8b_lora_merged \
+  --template qwen \
+  --trust_remote_code
+
+# ② HF → F16 GGUF（无量化，原生脚本）
+python convert_hf_to_gguf.py \
+  /mnt/d/llm_output/qwen1_8b_lora_merged \
+  --outtype f16 \
+  --outfile /mnt/d/llm_output/qwen1_8b_lora_merged.f16.gguf
+
+# ③ 量化 F16 → Q4_K_M（1/3 体积，几乎无损）
+cmake -B build -DLLAMA_BUILD_CONVERT=ON -DLLAMA_CURL=OFF
+cmake --build build --target llama-quantize -j$(nproc)
+./build/bin/llama-quantize \
+  /mnt/d/llm_output/qwen1_8b_lora_merged.f16.gguf \
+  /mnt/d/llm_output/qwen1_8b_lora_merged.q4.gguf \
+  q4_k_m
+
+# ④ 一键导入 Ollama（Windows 端 PowerShell）
+ollama create qwen-1.8b-lora-v1 -f D:\llm_output\Modelfile
+# Modelfile 内容示例↓↓↓
+FROM qwen1_8b_lora_merged.q4.gguf
+TEMPLATE """{{ if .System }}<|im_start|>system
+{{ .System }}<|im_end|>
+{{ end }}{{ if .Prompt }}<|im_start|>user
+{{ .Prompt }}<|im_end|>
+{{ end }}<|im_start|>assistant
+{{ .Response }}<|im_end|>"""
+PARAMETER temperature 0.7
+PARAMETER top_p 0.95
+PARAMETER stop "<|im_end|>"
+
+# ⑤ 验证双模型并存
+ollama list
+ollama run qwen-1.8b-lora-v1 "你好，请自我介绍"

@@ -97,7 +97,7 @@ langchain4j:
   # 本地Ollama配置（零成本）
   ollama:
     baseUrl: http://localhost:11434
-    modelName: qwen2:7b
+    modelName: qwen-1.8b-lora-v1
   
   # 会话记忆配置（轻量级）
   conversation:
